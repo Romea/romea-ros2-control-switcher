@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+# from core import Fsm
+# import importlib
+# import rospy
+#
+# rospy.init_node('switcher')
+# fsm = Fsm()
+# statechart_name = rospy.get_param("~statechart")
+# chart = importlib.import_module("fsm." + statechart_name)
+# chart.load(fsm)
+# rospy.spin()
