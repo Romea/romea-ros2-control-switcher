@@ -34,7 +34,7 @@ def subscribe(node: rclpy.node.Node, topic: str, priority: int, timeout: float) 
         node.get_logger().info(f"cmd_mux: subscription for '{topic}' has been accepted")
         return True
     elif result.result == result.REJECTED_TOPIC_ALREADY_SUBSCRIBED:
-        node.get_logger().error(f"cmd_mux: subscription rejected for '{topic}': already subscribed")
+        node.get_logger().warning(f"cmd_mux: subscription rejected for '{topic}': already subscribed")
     elif result.result == result.REJECTED_PRIORITY_ALREADY_USED:
         node.get_logger().error(
             f"cmd_mux: subscription rejected for '{topic}': priority already used"
@@ -54,6 +54,7 @@ def unsubscribe(node: rclpy.node.Node, topic: str):
     request.topic = resolve_topic_name(node, topic)
 
     node.get_logger().debug("call cmd_mux unsubscription service")
+    node.get_logger().debug(f"request: {request}")
     future = client.call_async(request)
     rclpy.spin_until_future_complete(node, future)
     result = future.result()

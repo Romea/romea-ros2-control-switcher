@@ -4,33 +4,54 @@ import importlib
 from rclpy.node import Node
 import rclpy
 import traceback
+import signal
+
+
+class Switcher:
+    def __init__(self, name):
+        self.interrupted = False
+        self.executor = rclpy.get_global_executor()
+        self.node = Node(name)
+        self.node.declare_parameter("statechart", "path")
+
+        self.robot = Robot(self.node)
+        self.fsm = Fsm(self.node, self.robot)
+
+        signal.signal(signal.SIGINT, self._on_interrupt)
+
+        statechart_name = self.node.get_parameter("statechart").get_parameter_value().string_value
+        self.node.get_logger().info(f"loading statechart: {statechart_name}")
+        chart = importlib.import_module("romea_control_switcher.fsm." + statechart_name)
+        chart.load(self.fsm)
+
+    def _on_interrupt(self, signum, stack_frame):
+        self.interrupted = True
+
+    def spin(self):
+        self.executor.add_node(self.node)
+
+        while not self.interrupted:
+            self.executor.spin_once(0.5)
+
+        self.executor.remove_node(self.node)
+
+    def destroy(self):
+        self.robot.command.cmd_mux_unsubscribe()  # TODO: fix it (rcl context is invalid)
+        self.executor.remove_node(self.node)
+        self.node.destroy_node()
 
 
 def main(args=None):
     rclpy.init(args=args)
-
-    node = Node("switcher")
-    node.declare_parameter("statechart", "path")
-
-    robot = Robot(node)
-    fsm = Fsm(node, robot)
-
-    statechart_name = (
-        node.get_parameter("statechart").get_parameter_value().string_value
-    )
-    node.get_logger().info(f"loading statechart: {statechart_name}")
-    chart = importlib.import_module("romea_control_switcher.fsm." + statechart_name)
-    chart.load(fsm)
+    switcher = Switcher("switcher")
 
     try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+        switcher.spin()
     except Exception as e:
-        node.get_logger().error(f"Exception: {e}")
-        node.get_logger().error(traceback.format_exc())
+        switcher.node.get_logger().error(f"Exception: {e}")
+        switcher.node.get_logger().error(traceback.format_exc())
 
-    robot.command.cmd_mux_unsubscribe()
+    switcher.destroy()
     rclpy.shutdown()
 
 

@@ -30,7 +30,7 @@ class Fsm:
         self.cur_state = None
         self.cur_state_name = ""
         self.joy_sub = self.node.create_subscription(
-            Joy, "~/joy", self.joy_callback, qos_profile=1
+            Joy, "joystick/joy", self.joy_callback, qos_profile=1
         )
         self.joy_action = None
         self.joy_buttons = []
@@ -104,9 +104,7 @@ class Fsm:
             self.node.get_logger().info(f"switching to state: {state_name}")
 
         else:
-            self.node.get_logger().warn(
-                f"Failed to transition to '{state_name}': unknown state"
-            )
+            self.node.get_logger().warn(f"Failed to transition to '{state_name}': unknown state")
 
     def joy_callback(self, msg):
         """This method is called when a message is received on the '~joy' topic
