@@ -34,16 +34,8 @@ class Fsm:
         )
         self.joy_action = None
         self.joy_buttons = []
-        self.cmd_steer_pub = self.node.create_publisher(
-            AckermannDrive, "~/cmd_steer", qos_profile=1
-        )
-        self.cmd_vel_pub = self.node.create_publisher(Twist, "~/cmd_vel", qos_profile=1)
-        self.cmd_steer_sub = None
-        self.cmd_vel_sub = None
         self.previous_pause_button_state = 0
         self.linear_speed_enabled = True
-        self.external_speed = 0.0
-        self.max_speed = 1000.0
         self.marker_msg = ""
         self.state_publisher = StatePublisher(self.node)
         self.transition_queue = queue.Queue()
@@ -55,24 +47,6 @@ class Fsm:
             String, "~/cmd", self.cmd_callback, qos_profile=1
         )
         self.update_timer = self.node.create_timer(0.05, self.update)
-
-        self.node.declare_parameter("~/use_external_linear_speed", False)
-        param = self.node.get_parameter("~/use_external_linear_speed")
-        self.use_external_speed = param.get_parameter_value().bool_value
-        if self.use_external_speed:
-            self.external_speed_sub = self.node.create_subscription(
-                Float64,
-                "~/external_linear_speed",
-                self.external_speed_callback,
-                qos_profile=1,
-            )
-
-        self.emergency_steer_sub = self.node.create_subscription(
-            AckermannDrive,
-            "~/emergency_cmd_steer",
-            self.emergency_steer_callback,
-            qos_profile=1,
-        )
 
     def add_state(self, name: str, state_class: Type[State]):
         """Add a state to the finite state machine.
@@ -157,90 +131,6 @@ class Fsm:
             if self.joy_action:
                 self.joy_action(msg)
 
-    def set_cmd_steer_sub(self, topic_name):
-        """configure the currently listened cmd_steer topic
-        The FSM handles subscribing to the given topic name
-        :param topic_name: the name of the topic.
-            The topic must be of ackermann_msgs/AckermannDrive type
-            The 'None' value is accepted to disable subscribing
-        """
-
-        if self.cmd_steer_sub:
-            self.cmd_steer_sub.unregister()
-
-        if topic_name:
-            self.cmd_steer_sub = self.node.create_subscription(
-                AckermannDrive, topic_name, self.cmd_steer_callback
-            )
-        else:
-            self.cmd_steer_sub = None
-
-    def set_cmd_vel_sub(self, topic_name):
-        """configure the currently listened cmd_vel topic
-        The FSM handles subscribing to the given topic name
-        :param topic_name: the name of the topic.
-            The topic must be of ackermann_msgs/AckermannDrive type
-            The 'None' value is accepted to disable subscribing
-        """
-
-        if self.cmd_vel_sub:
-            self.cmd_vel_sub.unregister()
-
-        if topic_name:
-            self.cmd_vel_sub = self.node.create_subscription(
-                Twist, topic_name, self.cmd_vel_callback
-            )
-        else:
-            self.cmd_vel_sub = None
-
-    def cmd_steer_callback(self, msg: AckermannDrive):
-        """Callback called by a cmd_steer subscriber.
-        The subscriber can be configured by the set_cmd_steer_sub() method.
-        The linear speed of the subscriber message can be altered to enable/disable the movement
-        of the robot or can be controlled by another topic.
-        """
-        if self.use_external_speed:
-            msg.speed = self.external_speed
-
-        if not self.linear_speed_enabled:
-            msg.speed = 0
-
-        self.cmd_steer_pub.publish(msg)
-
-    def cmd_vel_callback(self, msg: Twist):
-        """Callback called by a cmd_vel subscriber.
-        The subscriber can be configured by the set_cmd_vel_sub() method.
-        The linear speed of the subscriber message can be altered to enable/disable the movement
-        of the robot or can be controlled by another topic.
-        """
-        if self.use_external_speed:
-            msg.linear.x = self.external_speed
-
-        if not self.linear_speed_enabled:
-            msg.linear.x = 0
-
-        if msg.linear.x > self.max_speed:
-            msg.linear.x = self.max_speed
-        if msg.linear.x < -self.max_speed:
-            msg.linear.x = -self.max_speed
-
-        self.cmd_vel_pub.publish(msg)
-
-    def send_stop_cmd(self):
-        """Send a stop command on the ~cmd_steer topic."""
-
-        # default command has all its parameters set to 0
-        cmd = AckermannDrive()
-        self.cmd_steer_pub.publish(cmd)
-        cmd = Twist()
-        self.cmd_vel_pub.publish(cmd)
-
-    def external_speed_callback(self, msg: Float64):
-        """Callback called by a ~external_linear_speed publisher
-        This callback is enabled only if ~use_external_linear_speed is true.
-        """
-        self.external_speed = msg.data
-
     def set_info(self, info: str):
         """Set a message that will be shown in rviz"""
         self.state_publisher.info = info
@@ -253,10 +143,6 @@ class Fsm:
     def cmd_callback(self, msg: String):
         """Called when a cmd is sent"""
         self.node.get_logger().info(f"Command received: {msg.data}")
-
-        if msg.data == "pause":
-            self.linear_speed_enabled = not self.linear_speed_enabled
-            return
 
         mj = Joy()
         mj.buttons = [0] * 10
@@ -275,20 +161,6 @@ class Fsm:
         """
         if self.cur_state:
             self.cur_state.update()
-
-    def emergency_steer_callback(self, msg: AckermannDrive):
-        """Callback called when there is a message on the emergency_steer topic
-        The state machine is then forced to stop.
-        """
-        self.set_cmd_steer_sub(None)
-        self.cmd_steer_pub.publish(msg)
-        self.transit(self.initial_state_name)
-
-        if self.joy_action:
-            mj = Joy()
-            mj.buttons = [0] * 10
-            mj.buttons[JOY_BUTTON_STOP] = 1
-            self.joy_action(mj)
 
     def is_button_pressed(self, button_id):
         """return True if the corresponding button is pressed"""

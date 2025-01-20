@@ -11,6 +11,7 @@ from std_msgs.msg import String, Float64
 import os
 
 from .diagnostic_listener import DiagnosticListener
+from .command_manager import CommandManager
 
 
 class Robot:
@@ -81,6 +82,8 @@ class Robot:
         self.annotations = []
         self.zone_suscriber_cooldowns = {}
         self.strong_monitoring_enabled = False
+
+        self.command = CommandManager(self.node)
 
     def odom_cb(self, odom: Odometry):
         self.position = odom.pose.pose.position

@@ -3,20 +3,22 @@ from romea_control_switcher.core import Fsm, Robot
 import importlib
 from rclpy.node import Node
 import rclpy
+import traceback
 
 
 def main(args=None):
     rclpy.init(args=args)
 
     node = Node("switcher")
-    node.declare_parameter("~/statechart", "path")
+    node.declare_parameter("statechart", "path")
 
     robot = Robot(node)
     fsm = Fsm(node, robot)
 
     statechart_name = (
-        node.get_parameter("~/statechart").get_parameter_value().string_value
+        node.get_parameter("statechart").get_parameter_value().string_value
     )
+    node.get_logger().info(f"loading statechart: {statechart_name}")
     chart = importlib.import_module("romea_control_switcher.fsm." + statechart_name)
     chart.load(fsm)
 
@@ -24,7 +26,11 @@ def main(args=None):
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
+    except Exception as e:
+        node.get_logger().error(f"Exception: {e}")
+        node.get_logger().error(traceback.format_exc())
 
+    robot.command.cmd_mux_unsubscribe()
     rclpy.shutdown()
 
 

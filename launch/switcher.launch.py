@@ -28,6 +28,7 @@ def generate_launch_description():
             name="control_switcher",
             namespace=LaunchConfiguration("robot_namespace"),
             parameters=[LaunchConfiguration("config_file")],
+            # ros_arguments=["--log-level", "debug"]
         ),
     ]
     return LaunchDescription(elements)

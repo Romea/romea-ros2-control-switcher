@@ -1,8 +1,6 @@
-from romea_control_switcher.core import Robot, State, JOY_BUTTON_START, Fsm
+from romea_control_switcher.core import State, JOY_BUTTON_START, Fsm
 # from romea_control_switcher.core import RobotServices
 
-path_steer_topic = "path_following/path_following/cmd_steer"
-path_vel_topic = "path_following/path_following/cmd_vel"
 path_diagnostic = "path_following/path_matching"
 loc_diagnostic = "localisation/robot_localisation"
 
@@ -14,9 +12,8 @@ class Stopped(State):
         self.initialized = False
 
     def on_entry(self):
-        self.fsm.set_cmd_steer_sub(None)
-        self.fsm.set_cmd_vel_sub(None)
-        self.fsm.send_stop_cmd()
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
 
         if not self.initialized:
             self.initialized = True
@@ -47,8 +44,7 @@ class Initialization(State):
 
 class Idle(State):
     def on_entry(self):
-        self.fsm.set_cmd_steer_sub(None)
-        self.fsm.set_cmd_vel_sub(None)
+        self.robot.command.subscribe(None)
         self.update()
 
     def update(self):
@@ -59,8 +55,7 @@ class Idle(State):
 
 class Path(State):
     def on_entry(self):
-        self.fsm.set_cmd_steer_sub(path_steer_topic)
-        self.fsm.set_cmd_vel_sub(path_vel_topic)
+        self.robot.command.subscribe("path_following")
 
     def update(self):
         if not self.robot.is_diagnostic_ok(path_diagnostic):
@@ -69,8 +64,7 @@ class Path(State):
 
 class ManualPath(State):
     def on_entry(self):
-        self.fsm.set_cmd_steer_sub(path_steer_topic)
-        self.fsm.set_cmd_vel_sub(path_vel_topic)
+        self.robot.command.subscribe("path_following")
 
 
 def load(fsm: Fsm):

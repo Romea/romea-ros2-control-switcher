@@ -24,7 +24,7 @@ class DiagnosticListener:
         )
         self.diagnostics = {}
         self.user_cb = None
-        self.previous_call_time = Time()
+        self.previous_call_time = node.get_clock().now()
         self.minimum_call_period = Duration()
 
     def diagnostic_cb(self, msg: DiagnosticArray):
@@ -37,11 +37,12 @@ class DiagnosticListener:
             self.diagnostics[key] = diagnostic
 
         # call the user callback if the minimum duration is ellapsed
-        cur_duration = msg.header.stamp - self.previous_call_time
+        cur_time = Time.from_msg(msg.header.stamp) 
+        cur_duration = cur_time - self.previous_call_time
         if self.user_cb and cur_duration >= self.minimum_call_period:
             self.user_cb(self.diagnostics)
 
-        self.previous_call_time = msg.header.stamp
+        self.previous_call_time = cur_time
 
     def get(self, name):
         return self.diagnostics[name]
