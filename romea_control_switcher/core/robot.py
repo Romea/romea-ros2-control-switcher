@@ -49,10 +49,6 @@ class Robot:
             True if os.environ.get("HOSTNAME") == "POMbasic" else False
         )
 
-        self.namespace = self.node.get_namespace()
-        if self.namespace[0] == "/":
-            self.namespace = self.namespace[1:]
-
         # TODO: handle annotations
         # annotations_topic = "path_following/path_matching/annotations"
         # self.annotations_sub = self.node.create_subscription(
@@ -201,10 +197,14 @@ class Robot:
     def is_implement_down(self):
         return self.implement_state == "down"
 
-    def is_diagnostic_ok(self, key):
-        key = self.namespace + key
+    def is_diagnostic_ok(self, key: str) -> bool:
+        """ Return true if the diagnostic is in OK state
+        :param key: the name of the diagnostic (without the robot prefix)
+            The robot prefix is automatically resolved based on this node namespace.
+        """
+        name = f"{self.node.get_namespace()}/{key}"
         diagnostics = self.diagnostic_listener.diagnostics
-        return key in diagnostics and diagnostics[key].is_ok()
+        return name in diagnostics and diagnostics[name].is_ok()
 
     def set_desired_linear_speed(self, speed: float):
         self.desired_lin_speed_pub.publish(Float64(speed))

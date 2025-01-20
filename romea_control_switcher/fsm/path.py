@@ -1,8 +1,8 @@
 from romea_control_switcher.core import State, JOY_BUTTON_START, Fsm
 # from romea_control_switcher.core import RobotServices
 
-path_diagnostic = "path_following/path_matching"
-loc_diagnostic = "localisation/robot_localisation"
+path_diagnostic = "path_matching"
+loc_diagnostic = "localisation/robot_to_world_localisation"
 
 # services = RobotServices()
 
@@ -35,7 +35,6 @@ class Initialization(State):
             "zone_exit", "work", 2.0, lambda: self.robot.move_implement("up")
         )
         # services.call_path_following('start')
-        self.fsm.transit("stopped")
 
     def update(self):
         if self.robot.is_diagnostic_ok(loc_diagnostic):
@@ -62,16 +61,10 @@ class Path(State):
             self.fsm.transit("idle")
 
 
-class ManualPath(State):
-    def on_entry(self):
-        self.robot.command.subscribe("path_following")
-
-
 def load(fsm: Fsm):
     fsm.add_state("stopped", Stopped)
     fsm.add_state("initialization", Initialization)
     fsm.add_state("idle", Idle)
     fsm.add_state("path", Path)
-    fsm.add_state("manual_path", ManualPath)
 
     fsm.start("stopped")

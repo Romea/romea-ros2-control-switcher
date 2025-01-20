@@ -47,11 +47,12 @@ def main(args=None):
 
     try:
         switcher.spin()
-    except Exception as e:
-        switcher.node.get_logger().error(f"Exception: {e}")
+    except Exception:
         switcher.node.get_logger().error(traceback.format_exc())
 
-    switcher.destroy()
+    if rclpy.ok():
+        switcher.destroy()
+
     rclpy.shutdown()
 
 

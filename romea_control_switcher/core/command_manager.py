@@ -68,11 +68,11 @@ class CommandManager:
     def subscribe(self, node_name):
         """configure the currently listened command topic.
         :param node_name: the name of node.
-            The topic name is automatically resolved using the message type of the publisher.
-            The 'None' value is accepted to disable subscribing
+            The topic name is automatically resolved using the node name and the message type of the
+            publisher. The 'None' value is accepted to disable subscribing
         """
         if self.cmd_sub:
-            self.cmd_sub.destroy()
+            self.node.destroy_subscription(self.cmd_sub)
 
         if node_name is not None:
             topic_name = f"{node_name}/{TOPIC_NAMES[self.cmd_type_name]}"
