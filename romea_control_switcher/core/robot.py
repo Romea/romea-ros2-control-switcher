@@ -5,9 +5,9 @@ from geometry_msgs.msg import Point
 import tf2_ros
 import tf_transformations as tfs
 from tf2_geometry_msgs import PointStamped
-from std_msgs.msg import String, Float64
+from std_msgs.msg import String, Float64, Float64MultiArray
 
-# from romea_path_msgs.msg import PathAnnotations
+from romea_path_msgs.msg import PathAnnotations
 import os
 
 from .diagnostic_listener import DiagnosticListener
@@ -45,24 +45,21 @@ class Robot:
 
         self.impl_distance_from_area = math.nan
         self.implement_state = ""
-        self.implement_inverted = (
-            True if os.environ.get("HOSTNAME") == "POMbasic" else False
-        )
+        self.implement_inverted = True if os.environ.get("HOSTNAME") == "POMbasic" else False
+        self.implement_pos_up = 0.0
+        self.implement_pos_down = 0.5
 
-        # TODO: handle annotations
-        # annotations_topic = "path_following/path_matching/annotations"
-        # self.annotations_sub = self.node.create_subscription(
-        #     PathAnnotations, annotations_topic, self.annotations_cb
-        # )
+        self.annotations_sub = self.node.create_subscription(
+            PathAnnotations, "path_matching/annotations", self.annotations_cb, qos_profile=1
+        )
         self.odom_sub = self.node.create_subscription(
             Odometry, "localisation/filtered_odom", self.odom_cb, qos_profile=1
         )
-        self.task_state_pub = self.node.create_publisher(
-            String, "~/task_state", qos_profile=1
-        )
+        self.task_state_pub = self.node.create_publisher(String, "~/task_state", qos_profile=1)
         self.task_state_timer = self.node.create_timer(0.2, self.publish_task_state)
-        # TODO: create implement publisher
-        # self.implement_pub = rospy.ServiceProxy("cylinder_fsm/fsm_service", FSMService)
+        self.implement_pub = self.node.create_publisher(
+            Float64MultiArray, "implement/position_controller/commands", qos_profile=1
+        )
 
         self.diagnostic_listener = DiagnosticListener(self.node)
         self.diagnostic_listener.set_callback(
@@ -113,9 +110,7 @@ class Robot:
 
     def on_work_area_enter(self):
         self.update_task_state("working")
-        self.node.get_logger().info(
-            f"entering work area, task state: {self.task_state}"
-        )
+        self.node.get_logger().info(f"entering work area, task state: {self.task_state}")
         self.move_implement("down")
 
     def on_work_area_exit(self):
@@ -140,65 +135,65 @@ class Robot:
         if self.diagnostic_callback_fn:
             self.diagnostic_callback_fn(diagnostics)
 
-    # TODO: handle path annotations
-    # def annotations_cb(self, msg: PathAnnotations):
-    #     self.annotations = msg.annotations
-    #     for a in self.annotations:
-    #         if (a.type, a.value) in self.zone_suscribers:
-    #             dist, callback = self.zone_suscribers[a.type, a.value]
-    #             if a.curvilinear_distance < dist:
-    #                 if (a.type, a.value) not in self.zone_suscriber_cooldowns:
-    #                     callback()
-    #                 self.zone_suscriber_cooldowns[a.type, a.value] = 2
-    #
-    #     # decrement all subscriber cooldown and remove it if null
-    #     keys_to_pop = []
-    #     for key in self.zone_suscriber_cooldowns.keys():
-    #         self.zone_suscriber_cooldowns[key] -= 1
-    #         if self.zone_suscriber_cooldowns[key] <= 0:
-    #             keys_to_pop.append(key)
-    #     for key in keys_to_pop:
-    #         self.zone_suscriber_cooldowns.pop(key)
+    def annotations_cb(self, msg: PathAnnotations):
+        self.annotations = msg.annotations
+        for a in self.annotations:
+            if (a.type, a.value) in self.zone_suscribers:
+                dist, callback = self.zone_suscribers[a.type, a.value]
+                if a.curvilinear_distance < dist:
+                    if (a.type, a.value) not in self.zone_suscriber_cooldowns:
+                        callback()
+                    self.zone_suscriber_cooldowns[a.type, a.value] = 2
 
-    # def get_nearest_annotation(self, type: str, value: str):
-    #     """return the nearest annotation with the specified type and value or None"""
-    #     min_dist = math.inf
-    #     min_a = None
-    #
-    #     for a in self.annotations:
-    #         if a.type == type and a.value == value:
-    #             if a.curvilinear_distance < min_dist:
-    #                 min_dist = a.curvilinear_distance
-    #                 min_a = a
-    #
-    #     return min_a
+        # decrement all subscriber cooldown and remove it if null
+        keys_to_pop = []
+        for key in self.zone_suscriber_cooldowns.keys():
+            self.zone_suscriber_cooldowns[key] -= 1
+            if self.zone_suscriber_cooldowns[key] <= 0:
+                keys_to_pop.append(key)
+        for key in keys_to_pop:
+            self.zone_suscriber_cooldowns.pop(key)
+
+    def get_nearest_annotation(self, type: str, value: str):
+        """return the nearest annotation with the specified type and value or None"""
+        min_dist = math.inf
+        min_a = None
+
+        for a in self.annotations:
+            if a.type == type and a.value == value:
+                if a.curvilinear_distance < min_dist:
+                    min_dist = a.curvilinear_distance
+                    min_a = a
+
+        return min_a
 
     def subscribe_traj_event(self, type: str, value: str, dist: float, fn):
         self.zone_suscribers[type, value] = dist, fn
 
     def move_implement(self, state: str):
-        if self.implement_enabled and state != self.implement_state:
-            self.node.get_logger().info(f"new implement state: {state}")
+        if not self.implement_enabled or state == self.implement_state:
+            return
 
-            if self.implement_inverted:
-                if state == "up":
-                    state = "down"
-                elif state == "down":
-                    state = "up"
+        self.node.get_logger().info(f"new implement state: {state}")
 
-            # TODO: publish to implement control topic
-            # try:
-            #     self.implement_srv(state, "")
-            # except rospy.ServiceException as e:
-            #     rospy.logwarn(f"Failed to move implement '{state}': {e}")
+        if self.implement_inverted:
+            if state == "up":
+                state = "down"
+            elif state == "down":
+                state = "up"
 
-            self.implement_state = state
+        pos = self.implement_pos_down if state == "down" else self.implement_pos_up
+        msg = Float64MultiArray()
+        msg.data.append(pos)
+        self.implement_pub.publish(msg)
+
+        self.implement_state = state
 
     def is_implement_down(self):
         return self.implement_state == "down"
 
     def is_diagnostic_ok(self, key: str) -> bool:
-        """ Return true if the diagnostic is in OK state
+        """Return true if the diagnostic is in OK state
         :param key: the name of the diagnostic (without the robot prefix)
             The robot prefix is automatically resolved based on this node namespace.
         """
