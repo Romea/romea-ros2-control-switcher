@@ -8,6 +8,7 @@ from tf2_geometry_msgs import PointStamped
 from std_msgs.msg import String, Float64, Float64MultiArray
 
 from romea_path_msgs.msg import PathAnnotations
+from romea_implement_msgs.msg import Command as ImplementCommand
 import os
 
 from .diagnostic_listener import DiagnosticListener
@@ -46,8 +47,6 @@ class Robot:
         self.impl_distance_from_area = math.nan
         self.implement_state = ""
         self.implement_inverted = True if os.environ.get("HOSTNAME") == "POMbasic" else False
-        self.implement_pos_up = 0.0
-        self.implement_pos_down = 0.5
 
         self.annotations_sub = self.node.create_subscription(
             PathAnnotations, "path_matching/annotations", self.annotations_cb, qos_profile=1
@@ -182,12 +181,17 @@ class Robot:
             elif state == "down":
                 state = "up"
 
-        pos = self.implement_pos_down if state == "down" else self.implement_pos_up
-        msg = Float64MultiArray()
-        msg.data.append(pos)
+        msg = ImplementCommand()
+        msg.command = msg.GO_TO_ANCHOR_HIGH if state == "up" else msg.GO_TO_ANCHOR_LOW
         self.implement_pub.publish(msg)
 
         self.implement_state = state
+
+    def stop_implement(self):
+        msg = ImplementCommand()
+        msg.command = msg.STOP
+        self.implement_pub.publish(msg)
+
 
     def is_implement_down(self):
         return self.implement_state == "down"
