@@ -5,7 +5,7 @@ from geometry_msgs.msg import Point
 import tf2_ros
 import tf_transformations as tfs
 from tf2_geometry_msgs import PointStamped
-from std_msgs.msg import String, Float64, Float64MultiArray
+from std_msgs.msg import String, Float64
 
 from romea_path_msgs.msg import PathAnnotations
 from romea_implement_msgs.msg import Command as ImplementCommand
@@ -57,7 +57,7 @@ class Robot:
         self.task_state_pub = self.node.create_publisher(String, "~/task_state", qos_profile=1)
         self.task_state_timer = self.node.create_timer(0.2, self.publish_task_state)
         self.implement_pub = self.node.create_publisher(
-            Float64MultiArray, "implement/position_controller/commands", qos_profile=1
+            ImplementCommand, "implement/rear/command", qos_profile=1
         )
 
         self.diagnostic_listener = DiagnosticListener(self.node)
