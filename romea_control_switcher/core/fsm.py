@@ -37,7 +37,7 @@ class Fsm:
         self.previous_pause_button_state = 0
         self.linear_speed_enabled = True
         self.marker_msg = ""
-        self.state_publisher = StatePublisher(self.node)
+        self.state_publisher = StatePublisher(self.node, self.robot.robot_prefix)
         self.transition_queue = queue.Queue()
         self.transition_queue_locked = False
         self.transition_sub = self.node.create_subscription(

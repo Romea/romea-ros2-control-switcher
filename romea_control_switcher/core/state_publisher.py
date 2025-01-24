@@ -4,7 +4,7 @@ from std_msgs.msg import String
 
 
 class StatePublisher:
-    def __init__(self, node: Node):
+    def __init__(self, node: Node, robot_prefix: str):
         self.node = node
         self._state = ""
         self._info = ""
@@ -20,6 +20,7 @@ class StatePublisher:
 
         if self.marker_enabled:
             frame = param_value("marker_frame").string_value
+            frame = robot_prefix + frame
             self.marker_pub = self.node.create_publisher(Marker, "~/marker", qos_profile=1)
 
             self.marker = Marker()

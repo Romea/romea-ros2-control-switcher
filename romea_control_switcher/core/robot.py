@@ -19,20 +19,27 @@ class Robot:
     def __init__(self, node: rclpy.node.Node):
         self.node = node
 
-        self.node.declare_parameter("~/update_rate", 10.0)
-        self.node.declare_parameter("~/path_frame_id", "map")
-        self.node.declare_parameter("~/implement_frame_id", "rear_implement_link")
-        self.node.declare_parameter("~/implement_point", [1.7, 0.0, 0.0])
-        self.node.declare_parameter("~/enable_implement", False)
+        self.node.declare_parameter("update_rate", 10.0)
+        self.node.declare_parameter("path_frame_id", "map")
+        self.node.declare_parameter("implement_frame_id", "rear_implement_link")
+        self.node.declare_parameter("implement_point", [1.7, 0.0, 0.0])
+        self.node.declare_parameter("enable_implement", False)
+        self.node.declare_parameter("robot_name", "")
 
         def param_value(name):
             return self.node.get_parameter(name).get_parameter_value()
 
-        self.update_rate = param_value("~/update_rate").double_value
-        self.path_frame_id = param_value("~/path_frame_id").string_value
-        self.impl_frame_id = param_value("~/implement_frame_id").string_value
-        impl_xyz = param_value("~/implement_point").double_array_value
-        self.implement_enabled = param_value("~/enable_implement").bool_value
+        self.update_rate = param_value("update_rate").double_value
+        self.path_frame_id = param_value("path_frame_id").string_value
+        self.impl_frame_id = param_value("implement_frame_id").string_value
+        impl_xyz = param_value("implement_point").double_array_value
+        self.implement_enabled = param_value("enable_implement").bool_value
+        self.robot_name = param_value("robot_name").string_value
+
+        self.robot_prefix = self.robot_name
+        if len(self.robot_prefix) > 0:
+            self.robot_prefix += '_'
+        self.impl_frame_id = self.robot_prefix + self.impl_frame_id
 
         self.task_state = "idle"
         self.previous_task_state = "idle"
@@ -54,7 +61,7 @@ class Robot:
         self.odom_sub = self.node.create_subscription(
             Odometry, "localisation/filtered_odom", self.odom_cb, qos_profile=1
         )
-        self.task_state_pub = self.node.create_publisher(String, "~/task_state", qos_profile=1)
+        self.task_state_pub = self.node.create_publisher(String, "task_state", qos_profile=1)
         self.task_state_timer = self.node.create_timer(0.2, self.publish_task_state)
         self.implement_pub = self.node.create_publisher(
             ImplementCommand, "implement/rear/command", qos_profile=1

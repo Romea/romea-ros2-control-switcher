@@ -17,6 +17,7 @@ from launch.actions import DeclareLaunchArgument
 from launch_ros.actions import Node
 from launch.substitutions import LaunchConfiguration
 
+
 def generate_launch_description():
     elements = [
         DeclareLaunchArgument("config_file"),
@@ -27,7 +28,10 @@ def generate_launch_description():
             exec_name="switcher",
             name="control_switcher",
             namespace=LaunchConfiguration("robot_namespace"),
-            parameters=[LaunchConfiguration("config_file")],
+            parameters=[
+                LaunchConfiguration("config_file"),
+                {"robot_name": LaunchConfiguration("robot_namespace")},
+            ],
             # ros_arguments=["--log-level", "debug"]
         ),
     ]
