@@ -29,10 +29,10 @@ class Initialization(State):
         self.robot.implement_enabled = True
         # self.robot.implement_enabled = False
         self.robot.subscribe_traj_event(
-            "zone_enter", "work", 1.0, lambda: self.robot.move_implement("down")
+            "zone_enter", "work", 0.0, lambda: self.robot.move_implement("down")
         )
         self.robot.subscribe_traj_event(
-            "zone_exit", "work", 2.0, lambda: self.robot.move_implement("up")
+            "zone_exit", "work", 0.0, lambda: self.robot.move_implement("up")
         )
         # services.call_path_following('start')
 

@@ -25,6 +25,7 @@ class Robot:
         self.node.declare_parameter("implement_point", [1.7, 0.0, 0.0])
         self.node.declare_parameter("enable_implement", False)
         self.node.declare_parameter("robot_name", "")
+        self.node.declare_parameter("implement_inverted", False)
 
         def param_value(name):
             return self.node.get_parameter(name).get_parameter_value()
@@ -52,8 +53,8 @@ class Robot:
         self.impl_point.point = Point(x=impl_xyz[0], y=impl_xyz[1], z=impl_xyz[2])
 
         self.impl_distance_from_area = math.nan
-        self.implement_state = ""
-        self.implement_inverted = True if os.environ.get("HOSTNAME") == "POMbasic" else False
+        self.implement_last_state = ""
+        self.implement_inverted = param_value("implement_inverted").bool_value
 
         self.annotations_sub = self.node.create_subscription(
             PathAnnotations, "path_matching/annotations", self.annotations_cb, qos_profile=1
@@ -64,7 +65,7 @@ class Robot:
         self.task_state_pub = self.node.create_publisher(String, "task_state", qos_profile=1)
         self.task_state_timer = self.node.create_timer(0.2, self.publish_task_state)
         self.implement_pub = self.node.create_publisher(
-            ImplementCommand, "implement/rear/command", qos_profile=1
+            ImplementCommand, "base/implement/rear/command", qos_profile=1
         )
 
         self.diagnostic_listener = DiagnosticListener(self.node)
@@ -177,22 +178,19 @@ class Robot:
         self.zone_suscribers[type, value] = dist, fn
 
     def move_implement(self, state: str):
-        if not self.implement_enabled or state == self.implement_state:
+        if not self.implement_enabled or state == self.implement_last_state:
             return
 
         self.node.get_logger().info(f"new implement state: {state}")
 
-        if self.implement_inverted:
-            if state == "up":
-                state = "down"
-            elif state == "down":
-                state = "up"
-
         msg = ImplementCommand()
-        msg.command = msg.GO_TO_ANCHOR_HIGH if state == "up" else msg.GO_TO_ANCHOR_LOW
+        if self.implement_inverted:
+            msg.command = msg.GO_TO_ANCHOR_HIGH if state == "down" else msg.GO_TO_ANCHOR_LOW
+        else:
+            msg.command = msg.GO_TO_ANCHOR_HIGH if state == "up" else msg.GO_TO_ANCHOR_LOW
         self.implement_pub.publish(msg)
 
-        self.implement_state = state
+        self.implement_last_state = state
 
     def stop_implement(self):
         msg = ImplementCommand()
