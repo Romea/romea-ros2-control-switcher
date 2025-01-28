@@ -5,6 +5,7 @@ from std_srvs.srv import SetBool
 class UturnManager:
     def __init__(self, node: rclpy.node.Node):
         self.node = node
+        self.lock_ongoing = False
 
     def start_services(self):
         self.lock_srv = self.node.create_client(SetBool, "/uturn_manager/lock")
@@ -33,8 +34,7 @@ class UturnManager:
             future.add_done_callback(lambda f: result_callback(f.result().success))
 
     def is_all_done(self, result_callback):
-        self.node.get_logger().info("uturn: request uturn_done")
         request = SetBool.Request()
-        future = self.lock_srv.call_async(request)
+        future = self.done_srv.call_async(request)
         if result_callback is not None:
             future.add_done_callback(lambda f: result_callback(f.result().success))
