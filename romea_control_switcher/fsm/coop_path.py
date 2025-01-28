@@ -34,16 +34,7 @@ class Stopped(State):
 class Initialization(State):
     def on_entry(self):
         self.robot.implement_enabled = True
-        # self.robot.implement_enabled = False
-
         self.fsm.uturn_manager.start_services()
-
-        # self.robot.subscribe_traj_event(
-        #     "zone_enter", "work", 0.0, lambda: self.robot.move_implement("down")
-        # )
-        # self.robot.subscribe_traj_event(
-        #     "zone_exit", "work", 0.0, lambda: self.robot.move_implement("up")
-        # )
 
     def update(self):
         if self.robot.is_diagnostic_ok(loc_diagnostic):

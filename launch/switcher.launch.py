@@ -14,14 +14,17 @@
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetUseSimTime
 from launch.substitutions import LaunchConfiguration
+from launch.conditions import LaunchConfigurationNotEquals
 
 
 def generate_launch_description():
     elements = [
+        DeclareLaunchArgument("mode"),
         DeclareLaunchArgument("config_file"),
         DeclareLaunchArgument("robot_namespace"),
+        SetUseSimTime(True, condition=LaunchConfigurationNotEquals("mode", "live")),
         Node(
             package="romea_control_switcher",
             executable="switcher",
