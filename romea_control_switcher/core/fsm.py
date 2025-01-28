@@ -2,14 +2,13 @@ import queue
 import rclpy
 from typing import Type
 
-from std_msgs.msg import Float64, String
+from std_msgs.msg import String
 from sensor_msgs.msg import Joy
-from ackermann_msgs.msg import AckermannDrive
-from geometry_msgs.msg import Twist
 
 from .state import State
 from .state_publisher import StatePublisher
 from .robot import Robot
+from .uturn_manager import UturnManager
 
 # external joy
 # JOY_BUTTON_START = 2
@@ -25,6 +24,7 @@ class Fsm:
     def __init__(self, node: rclpy.node.Node, robot: Robot):
         self.node = node
         self.robot = robot
+        self.uturn_manager = UturnManager(self.node)
         self.states = {}
         self.initial_state_name = ""
         self.cur_state = None

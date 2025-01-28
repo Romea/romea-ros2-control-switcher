@@ -7,3 +7,4 @@ from .diagnostic_listener import DiagnosticListener, Diagnostic
 # from .innoscan import InnoScan
 from .command_manager import CommandManager
 from . import cmd_mux_client
+from .uturn_manager import UturnManager

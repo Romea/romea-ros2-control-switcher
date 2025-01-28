@@ -6,6 +6,7 @@ import tf2_ros
 import tf_transformations as tfs
 from tf2_geometry_msgs import PointStamped
 from std_msgs.msg import String, Float64
+from lifecycle_msgs.srv import ChangeState
 
 from romea_path_msgs.msg import PathAnnotations
 from romea_implement_msgs.msg import Command as ImplementCommand
@@ -75,6 +76,8 @@ class Robot:
         self.desired_lin_speed_pub = self.node.create_publisher(
             Float64, "path_following/desired_linear_speed", qos_profile=1
         )
+
+        self.platoon_srv = self.node.create_client(ChangeState, "path_platoon/change_state")
 
         self.obstacle_callback = None
         self.diagnostic_callback_fn = None
@@ -212,3 +215,19 @@ class Robot:
 
     def set_desired_linear_speed(self, speed: float):
         self.desired_lin_speed_pub.publish(Float64(speed))
+
+    def set_platoon_activated(self, activated: bool, result_callback=None) -> bool:
+        """ Try to activate/deactivate the platoon node if the service is ready
+        Return false if the service is not ready or the request failed
+        """
+        if not self.platoon_srv.service_is_ready():
+            self.node.get_logger().warn("platoon lifecycle service is not available")
+            return False
+
+        request = ChangeState.Request()
+        request.transition.label = "activate" if activated else "deactivate"
+        self.node.get_logger().info(f"platoon: request state: {request.transition.label}")
+
+        future = self.platoon_srv.call_async(request)
+        if result_callback is not None:
+            future.add_done_callback(lambda f: result_callback(f.result().success))

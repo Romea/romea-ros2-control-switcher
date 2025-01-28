@@ -1,122 +1,115 @@
-import rospy
-from std_srvs.srv import SetBool
+from romea_control_switcher.core import State, JOY_BUTTON_START, Robot
 
-from romea_control_switcher.core import Robot, JOY_BUTTON_START, RobotServices, State
+path_diagnostic = "path_matching"
+loc_diagnostic = "localisation/robot_to_world_localisation"
 
-path_steer_topic = "path_following/path_following/cmd_steer"
-path_vel_topic = "path_following/path_following/cmd_vel"
-path_diagnostic = 'path_following/path_matching'
-loc_diagnostic = 'localisation/robot_localisation'
-
-robot = Robot()
-services = RobotServices()
-uturn_service = rospy.ServiceProxy("/uturn_manager/lock", SetBool)
-uturn_service.wait_for_service()
 uturn_offset = 2.0  # meters
 
-robot.implement_enabled = True
-robot.subscribe_traj_event('zone_enter', 'work', 2., lambda: robot.move_implement('down'))
-robot.subscribe_traj_event('zone_exit',  'work', 2., lambda: robot.move_implement('up'))
 
-def loc_and_matching_ok():
-  return robot.is_diagnostic_ok(path_diagnostic)
-
-def uturn_zone_entered():
-  annotation = robot.get_nearest_annotation('zone_enter', 'uturn')
-  return annotation and annotation.curvilinear_distance < uturn_offset
+def uturn_zone_entered(robot: Robot):
+    annotation = robot.get_nearest_annotation("zone_enter", "uturn")
+    return annotation and annotation.curvilinear_distance < uturn_offset
 
 
 class Stopped(State):
-  def __init__(self):
-    self.initialized = False
+    def on_init(self):
+        self.initialized = False
 
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(None)
-    self.fsm.set_cmd_vel_sub(None)
-    self.fsm.send_stop_cmd()
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
 
-    # if not robot.is_diagnostic_ok(loc_diagnostic):
-    if not self.initialized:
-      self.initialized = True
-      self.fsm.transit('initialization')
+        if not self.initialized:
+            self.initialized = True
+            self.fsm.transit("initialization")
 
-  def update(self):
-    if self.fsm.is_button_pressed(JOY_BUTTON_START):
-      self.fsm.transit("idle")
+    def update(self):
+        if self.fsm.is_button_pressed(JOY_BUTTON_START):
+            self.fsm.transit("idle")
 
 
 class Initialization(State):
-  def on_entry(self):
-    services.call_path_following('start')
-    self.fsm.transit("stopped")
+    def on_entry(self):
+        self.robot.implement_enabled = True
+        # self.robot.implement_enabled = False
 
-  def update(self):
-    if robot.is_diagnostic_ok(loc_diagnostic):
-      self.fsm.transit("stopped")
+        self.fsm.uturn_manager.start_services()
+
+        # self.robot.subscribe_traj_event(
+        #     "zone_enter", "work", 0.0, lambda: self.robot.move_implement("down")
+        # )
+        # self.robot.subscribe_traj_event(
+        #     "zone_exit", "work", 0.0, lambda: self.robot.move_implement("up")
+        # )
+
+    def update(self):
+        if self.robot.is_diagnostic_ok(loc_diagnostic):
+            self.fsm.transit("stopped")
 
 
 class Idle(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(None)
-    self.fsm.set_cmd_vel_sub(None)
-    self.update()
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        self.robot.set_platoon_activated(True)
+        self.update()
 
-  def update(self):
-    matching_valid = robot.is_diagnostic_ok(path_diagnostic)
+    def update(self):
+        matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
 
-    if uturn_zone_entered():
-      self.fsm.transit('wait_uturn')
-    elif matching_valid:
-      self.fsm.transit("path")
+        if uturn_zone_entered(self.robot):
+            self.fsm.transit("wait_uturn")
+        elif matching_valid:
+            self.fsm.transit("path")
 
 
 class Path(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(path_steer_topic)
-    self.fsm.set_cmd_vel_sub(path_vel_topic)
+    def on_entry(self):
+        self.robot.command.subscribe("path_following")
 
-  def update(self):
-    if uturn_zone_entered():
-      self.fsm.transit('wait_uturn')
-    elif not robot.is_diagnostic_ok(path_diagnostic):
-      self.fsm.transit('idle')
+    def update(self):
+        if uturn_zone_entered(self.robot):
+            self.fsm.transit("wait_uturn")
+        elif not self.robot.is_diagnostic_ok(path_diagnostic):
+            self.fsm.transit("idle")
 
 
 class WaitUturn(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(None)
-    self.fsm.set_cmd_vel_sub(None)
-    self.fsm.send_stop_cmd()
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
+        self.robot.set_platoon_activated(False)
 
-  def update(self):
-    res = uturn_service(True)
-    if res.success:
-      self.fsm.transit('uturn')
+    def update(self):
+        self.fsm.uturn_manager.try_lock(self.lock_result)
+
+    def lock_result(self, locked: bool):
+        if locked:
+            self.fsm.transit("uturn")
 
 
 class Uturn(State):
-  def on_entry(self):
-    self.external_speed_state = self.fsm.use_external_speed
-    self.fsm.use_external_speed = False
-    self.fsm.set_cmd_steer_sub(path_steer_topic)
-    self.fsm.set_cmd_vel_sub(path_vel_topic)
+    def on_entry(self):
+        self.robot.command.subscribe("path_following")
+        # TODO: disable platoon
 
-  def on_exit(self):
-    uturn_service(False)
-    self.fsm.use_external_speed = self.external_speed_state
+    def on_exit(self):
+        self.fsm.uturn_manager.unlock(self.unlock_result)
 
-  def update(self):
-    annotation = robot.get_nearest_annotation('zone_exit', 'uturn')
-    if annotation and annotation.curvilinear_distance < 0.0:
-      self.fsm.transit('idle')
+    def unlock_result(self, result: bool):
+        self.robot.node.get_logger().info(f"result of unlock: {result}")
+
+    def update(self):
+        annotation = self.robot.get_nearest_annotation("zone_exit", "uturn")
+        if annotation and annotation.curvilinear_distance < 0.0:
+            self.fsm.transit("idle")
 
 
 def load(fsm):
-  fsm.add_state("stopped", Stopped())
-  fsm.add_state("initialization", Initialization())
-  fsm.add_state("idle", Idle())
-  fsm.add_state("path", Path())
-  fsm.add_state("wait_uturn", WaitUturn())
-  fsm.add_state("uturn", Uturn())
+    fsm.add_state("stopped", Stopped)
+    fsm.add_state("initialization", Initialization)
+    fsm.add_state("idle", Idle)
+    fsm.add_state("path", Path)
+    fsm.add_state("wait_uturn", WaitUturn)
+    fsm.add_state("uturn", Uturn)
 
-  fsm.start("stopped")
+    fsm.start("stopped")
