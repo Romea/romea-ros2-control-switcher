@@ -40,7 +40,7 @@ class Robot:
 
         self.robot_prefix = self.robot_name
         if len(self.robot_prefix) > 0:
-            self.robot_prefix += '_'
+            self.robot_prefix += "_"
         self.impl_frame_id = self.robot_prefix + self.impl_frame_id
 
         self.task_state = "idle"
@@ -200,7 +200,6 @@ class Robot:
         msg.command = msg.STOP
         self.implement_pub.publish(msg)
 
-
     def is_implement_down(self):
         return self.implement_state == "down"
 
@@ -217,7 +216,7 @@ class Robot:
         self.desired_lin_speed_pub.publish(Float64(speed))
 
     def set_platoon_activated(self, activated: bool, result_callback=None) -> bool:
-        """ Try to activate/deactivate the platoon node if the service is ready
+        """Try to activate/deactivate the platoon node if the service is ready
         Return false if the service is not ready or the request failed
         """
         if not self.platoon_srv.service_is_ready():
