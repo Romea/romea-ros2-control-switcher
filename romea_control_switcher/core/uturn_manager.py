@@ -33,11 +33,19 @@ class UturnManager:
         """ call lock service and execute result_callback(result) when the service is answered """
         goal = Lock.Goal(data=value)
         future = self.lock_action.send_goal_async(goal)
-        if result_callback is not None:
-            future.add_done_callback(lambda f: result_callback(True))
-
+        future.add_done_callback(lambda f: self.goal_callback(future, result_callback))
+    
     def is_all_done(self, result_callback):
         goal = UturnDone.Goal()
         future = self.done_action.send_goal_async(goal)
+        future.add_done_callback(lambda f: self.goal_callback(future, result_callback))
+
+    def goal_callback(self, future, result_callback):
+        goal_handle = future.result()
+        if not goal_handle.accepted:
+            self.node.get_logger().info('Goal rejected ')
+            return
+
+        result_future = goal_handle.get_result_async()
         if result_callback is not None:
-            future.add_done_callback(lambda f: result_callback(True))
+            result_future.add_done_callback(lambda f: result_callback(True))
