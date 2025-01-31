@@ -75,6 +75,7 @@ class WaitUturn(State):
         self.fsm.uturn_manager.try_lock(self.lock_result)
 
     def lock_result(self, locked: bool):
+        self.robot.node.get_logger().info("lock result")
         if locked:
             self.fsm.transit("uturn")
 
@@ -102,6 +103,7 @@ class WaitOthers(State):
         self.fsm.uturn_manager.is_all_done(self.all_uturn_done_result)
 
     def all_uturn_done_result(self, done: bool):
+        self.robot.node.get_logger().info("all uturn done result")
         if done:
             self.fsm.transit("lower")
 
