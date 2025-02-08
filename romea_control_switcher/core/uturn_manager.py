@@ -7,6 +7,8 @@ class UturnManager:
     def __init__(self, node: rclpy.node.Node):
         self.node = node
         self.lock_ongoing = False
+        self.all_done_goal_handle: rclpy.action.client.ClientGoalHandle = None
+        self.lock_goal_handle: rclpy.action.client.ClientGoalHandle = None
 
     def start_services(self):
         # self.lock_srv = self.node.create_client(SetBool, "")
@@ -33,19 +35,37 @@ class UturnManager:
         """ call lock service and execute result_callback(result) when the service is answered """
         goal = Lock.Goal(data=value)
         future = self.lock_action.send_goal_async(goal)
-        future.add_done_callback(lambda f: self.goal_callback(future, result_callback))
+        future.add_done_callback(lambda f: self.lock_goal_callback(future, result_callback))
+
+    def lock_goal_callback(self, future, result_callback):
+        self.lock_goal_handle = future.result()
+        if not self.lock_goal_handle.accepted:
+            self.node.get_logger().info('Goal rejected ')
+            return
+
+        result_future = self.lock_goal_handle.get_result_async()
+        if result_callback is not None:
+            result_future.add_done_callback(lambda f: result_callback(True))
+
+    def cancel_lock(self):
+        if self.lock_goal_handle is not None:
+            self.lock_goal_handle.cancel_goal_async()
     
     def is_all_done(self, result_callback):
         goal = UturnDone.Goal()
         future = self.done_action.send_goal_async(goal)
-        future.add_done_callback(lambda f: self.goal_callback(future, result_callback))
+        future.add_done_callback(lambda f: self.all_done_goal_callback(future, result_callback))
 
-    def goal_callback(self, future, result_callback):
-        goal_handle = future.result()
-        if not goal_handle.accepted:
+    def all_done_goal_callback(self, future, result_callback):
+        self.all_done_goal_handle = future.result()
+        if not self.all_done_goal_handle.accepted:
             self.node.get_logger().info('Goal rejected ')
             return
 
-        result_future = goal_handle.get_result_async()
+        result_future = self.all_done_goal_handle.get_result_async()
         if result_callback is not None:
             result_future.add_done_callback(lambda f: result_callback(True))
+
+    def cancel_is_all_done(self):
+        if self.all_done_goal_handle is not None:
+            self.all_done_goal_handle.cancel_goal_async()

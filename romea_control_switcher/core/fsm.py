@@ -13,11 +13,11 @@ from .uturn_manager import UturnManager
 # external joy
 # JOY_BUTTON_START = 2
 # JOY_BUTTON_STOP  = 1
-# JOY_BUTTON_PAUSE = 0
+# JOY_BUTTON_CANCEL = 0
 
 JOY_BUTTON_START = 2
 JOY_BUTTON_STOP = 1
-JOY_BUTTON_PAUSE = 3
+JOY_BUTTON_CANCEL = 3
 
 
 class Fsm:
@@ -116,15 +116,14 @@ class Fsm:
         self.joy_buttons = msg.buttons
 
         if msg.buttons[JOY_BUTTON_STOP]:
-            self.previous_pause_button_state = False
             self.reset()
 
         else:
-            pause_button_state = msg.buttons[JOY_BUTTON_PAUSE]
-            if pause_button_state and not self.previous_pause_button_state:
-                self.linear_speed_enabled = not self.linear_speed_enabled
+            cancel_button_state = msg.buttons[JOY_BUTTON_CANCEL]
+            if cancel_button_state and not self.previous_cancel_button_state:
+                self.uturn_manager.unlock()
 
-            self.previous_pause_button_state = pause_button_state
+            self.previous_cancel_button_state = cancel_button_state
 
             if self.joy_action:
                 self.joy_action(msg)

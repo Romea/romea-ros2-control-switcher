@@ -10,7 +10,6 @@ from lifecycle_msgs.srv import ChangeState
 
 from romea_path_msgs.msg import PathAnnotations
 from romea_implement_msgs.msg import Command as ImplementCommand
-import os
 
 from .diagnostic_listener import DiagnosticListener
 from .command_manager import CommandManager

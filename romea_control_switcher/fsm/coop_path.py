@@ -44,7 +44,7 @@ class Initialization(State):
 class Idle(State):
     def on_entry(self):
         self.robot.command.subscribe(None)
-        self.robot.set_platoon_activated(False)
+        self.robot.set_platoon_activated(True)
         self.update()
 
     def update(self):
@@ -74,6 +74,9 @@ class WaitUturn(State):
         self.robot.set_platoon_activated(False)
         self.fsm.uturn_manager.try_lock(self.lock_result)
 
+    def on_exit(self):
+        self.fsm.uturn_manager.cancel_lock()
+
     def lock_result(self, locked: bool):
         self.robot.node.get_logger().info("lock result")
         if locked:
@@ -99,8 +102,11 @@ class WaitOthers(State):
     def on_entry(self):
         self.robot.command.subscribe(None)
         self.robot.command.send_stop()
-        self.robot.set_platoon_activated(False)
         self.fsm.uturn_manager.is_all_done(self.all_uturn_done_result)
+        self.robot.set_platoon_activated(True)
+
+    def on_exit(self):
+        self.fsm.uturn_manager.cancel_is_all_done()
 
     def all_uturn_done_result(self, done: bool):
         self.robot.node.get_logger().info("all uturn done result")
