@@ -12,7 +12,9 @@ class Switcher:
         self.interrupted = False
         self.executor = rclpy.get_global_executor()
         self.node = Node(name)
+
         self.node.declare_parameter("statechart", "path")
+        self.node.declare_parameter("autostart", False)
 
         self.robot = Robot(self.node)
         self.fsm = Fsm(self.node, self.robot)
@@ -23,6 +25,10 @@ class Switcher:
         self.node.get_logger().info(f"loading statechart: {statechart_name}")
         chart = importlib.import_module("romea_control_switcher.fsm." + statechart_name)
         chart.load(self.fsm)
+
+        autostart = self.node.get_parameter("autostart").get_parameter_value().bool_value
+        if autostart:
+            self.fsm.send_command("start")
 
     def _on_interrupt(self, signum, stack_frame):
         self.interrupted = True

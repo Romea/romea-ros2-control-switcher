@@ -30,7 +30,7 @@ class Fsm:
         self.cur_state = None
         self.cur_state_name = ""
         self.joy_sub = self.node.create_subscription(
-            Joy, "joystick/joy", self.joy_callback, qos_profile=1
+            Joy, "joystick/joy", self.joy_callback_, qos_profile=1
         )
         self.joy_action = None
         self.joy_buttons = []
@@ -41,10 +41,10 @@ class Fsm:
         self.transition_queue = queue.Queue()
         self.transition_queue_locked = False
         self.transition_sub = self.node.create_subscription(
-            String, "~/transition", self.transition_callback, qos_profile=1
+            String, "~/transition", self.transition_callback_, qos_profile=1
         )
         self.cmd_sub = self.node.create_subscription(
-            String, "~/cmd", self.cmd_callback, qos_profile=1
+            String, "~/cmd", self.cmd_callback_, qos_profile=1
         )
         self.update_timer = self.node.create_timer(0.05, self.update)
 
@@ -106,7 +106,7 @@ class Fsm:
         else:
             self.node.get_logger().warn(f"Failed to transition to '{state_name}': unknown state")
 
-    def joy_callback(self, msg):
+    def joy_callback_(self, msg):
         """This method is called when a message is received on the '~joy' topic
         It executes the currently configured joy_action.
         It also allows to toggle the cmd_steer publication depending of the state of
@@ -132,24 +132,15 @@ class Fsm:
         """Set a message that will be shown in rviz"""
         self.state_publisher.info = info
 
-    def transition_callback(self, msg: String):
+    def transition_callback_(self, msg: String):
         """Callback called to manually apply a transition"""
         state_name = msg.data
         self.transit(state_name)
 
-    def cmd_callback(self, msg: String):
+    def cmd_callback_(self, msg: String):
         """Called when a cmd is sent"""
         self.node.get_logger().info(f"Command received: {msg.data}")
-
-        mj = Joy()
-        mj.buttons = [0] * 10
-
-        if msg.data == "start":
-            mj.buttons[JOY_BUTTON_START] = 1
-        elif msg.data == "stop":
-            mj.buttons[JOY_BUTTON_STOP] = 1
-
-        self.joy_callback(mj)
+        self.send_command(msg)
 
     def update(self, data=None):
         """Call update() method of the current state
@@ -167,3 +158,14 @@ class Fsm:
         """transit to the initial state"""
         if self_transit or self.cur_state_name != self.initial_state_name:
             self.transit(self.initial_state_name)
+
+    def send_command(self, cmd: str):
+        mj = Joy()
+        mj.buttons = [0] * 10
+
+        if cmd == "start":
+            mj.buttons[JOY_BUTTON_START] = 1
+        elif cmd == "stop":
+            mj.buttons[JOY_BUTTON_STOP] = 1
+
+        self.joy_callback_(mj)
