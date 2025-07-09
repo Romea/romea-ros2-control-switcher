@@ -1,6 +1,4 @@
-import rospy
-
-from romea_control_switcher.core import Robot, State, JOY_BUTTON_START, RobotServices, Divergence
+from romea_control_switcher.core import State, JOY_BUTTON_START, Fsm, Divergence
 
 
 path_steer_topic = "path_following/path_following/cmd_steer"
@@ -103,14 +101,14 @@ class ManualPath(State):
     self.fsm.set_cmd_vel_sub(path_vel_topic)
 
 
-def load(fsm):
-  fsm.add_state("stopped", Stopped())
-  fsm.add_state("initialization", Initialization())
-  fsm.add_state("idle", Idle())
-  fsm.add_state("path", Path())
-  fsm.add_state("furrow", Furrow())
-  fsm.add_state("manual_furrow", ManualFurrow())
-  fsm.add_state("manual_path", ManualPath())
+def load(fsm: Fsm):
+  fsm.add_state("stopped", Stopped)
+  fsm.add_state("initialization", Initialization)
+  fsm.add_state("idle", Idle)
+  fsm.add_state("path", Path)
+  fsm.add_state("furrow", Furrow)
+  fsm.add_state("manual_furrow", ManualFurrow)
+  fsm.add_state("manual_path", ManualPath)
 
   divergence.enable_fsm_info(fsm)
   fsm.start("stopped")

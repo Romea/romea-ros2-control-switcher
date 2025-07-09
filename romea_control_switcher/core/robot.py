@@ -1,7 +1,9 @@
 import math
 import rclpy
+from rclpy.time import Duration
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Point
+from rclpy.qos import Duration
 import tf2_ros
 import tf_transformations as tfs
 from tf2_geometry_msgs import PointStamped
@@ -70,7 +72,7 @@ class Robot:
 
         self.diagnostic_listener = DiagnosticListener(self.node)
         self.diagnostic_listener.set_callback(
-            self.diagnostic_callback_, rclpy.time.Duration(seconds=0.05)
+            self.diagnostic_callback_, Duration(seconds=0.05)
         )
         self.desired_lin_speed_pub = self.node.create_publisher(
             Float64, "path_following/desired_linear_speed", qos_profile=1

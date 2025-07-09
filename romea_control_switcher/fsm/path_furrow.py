@@ -1,5 +1,3 @@
-import rospy
-
 from romea_control_switcher.core import Robot, State, JOY_BUTTON_START, RobotServices, Divergence
 
 

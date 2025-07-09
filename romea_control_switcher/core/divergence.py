@@ -1,50 +1,69 @@
 import math
-import rclpy
 from nav_msgs.msg import Path as NavMsgPath
+from rclpy import Future
 from romea_path_msgs.srv import PathDivergence
-
-from .fsm import Fsm
+from rclpy.node import Node
 
 
 class Divergence:
-  """ This class compute the divergence between the reference trajectory and
-  """
-
-  def __init__(self, subscriber_name: str):
-    self.fsm_ = None
-    self.divergence = math.inf
-    self.path_lateral_deviation_ = rospy.get_param(
-        "path_following/path_following/desired_lateral_deviation", default=0.)
-    self.path_divergence_service_ = rospy.ServiceProxy(
-      "path_following/path_matching/path_divergence", PathDivergence)
-    self.traj_sub_ = rospy.Subscriber(subscriber_name, NavMsgPath, self.traj_cb_)
-
-
-  def traj_cb_(self, msg: NavMsgPath):
-    if len(msg.poses):
-      try:
-        res = self.path_divergence_service_(msg, self.path_lateral_deviation_)
-        info = f"div: {res.div:.4}"
-        self.divergence = res.div
-      except rospy.ServiceException as e:
-        # rospy.logwarn('path divergence service failed')
-        self.divergence = math.inf
-        info = 'div: failed'
-    else:
-      info = ''
-      self.divergence = math.inf
-
-    if self.fsm_:
-      self.fsm_.set_info(info)
-
-
-  def enable_fsm_info(self, fsm: Fsm):
-    """ Show the divergence value in rviz by calling fsm.set_info() """
-    self.fsm_ = fsm
-
-
-  def get(self):
-    """ return the value of the divergence
-    If there is no detection, the value is +inf
+    """This class compute the divergence between the reference trajectory and a path
+    obtained by listening the given topic.
     """
-    return self.divergence
+
+    def __init__(self, node: Node, subscriber_name: str):
+        self.divergence = math.nan
+        self.node = node
+        self.callback_ = None
+
+        # self.path_lateral_deviation_ = rospy.get_param(
+        #     "path_following/path_following/desired_lateral_deviation", default=0.)
+
+        # temporary use constant desired_lateral_deviation
+        self.path_lateral_deviation = 0.0
+
+        self.node.get_logger().info(f"Creating divergence from topic: {subscriber_name}")
+
+        self.div_client_ = self.node.create_client(
+            PathDivergence, "path_matching/path_divergence"
+        )
+        self.traj_sub_ = self.node.create_subscription(
+            NavMsgPath, subscriber_name, self.traj_cb_, qos_profile=1
+        )
+
+        self.node.get_logger().info("waiting for path_divergence service...")
+        if not self.div_client_.wait_for_service(5.0):
+            self.node.get_logger().error("path_divergence service: timeout")
+
+    def traj_cb_(self, msg: NavMsgPath):
+        if len(msg.poses):
+            request = PathDivergence.Request()
+            request.path = msg
+            request.offset = self.path_lateral_deviation
+            future = self.div_client_.call_async(request)
+            future.add_done_callback(self.divergence_result_cb_)
+        else:
+            self.divergence = math.nan
+
+
+    def divergence_result_cb_(self, future: Future):
+        result = future.result()
+        if result:
+            self.divergence = result.div
+        else:
+            self.divergence = math.nan
+
+        if self.callback_:
+            self.callback_(self.divergence)
+
+
+    def set_callback(self, callback):
+        """Set a function to call when the divergence value change
+            This function will take the divergence value as parameter.
+        """
+        self.callback_ = callback
+
+    def get(self):
+        """return the value of the divergence
+        If there is no detection, the value is NaN
+        """
+        return self.divergence

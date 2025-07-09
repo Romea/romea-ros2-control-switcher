@@ -1,3 +1,4 @@
+import math
 import queue
 import rclpy
 from typing import Type
@@ -9,6 +10,7 @@ from .state import State
 from .state_publisher import StatePublisher
 from .robot import Robot
 from .uturn_manager import UturnManager
+from .divergence import Divergence
 
 # external joy
 # JOY_BUTTON_START = 2
@@ -29,6 +31,8 @@ class Fsm:
         self.initial_state_name = ""
         self.cur_state = None
         self.cur_state_name = ""
+        self.divergence = None
+
         self.joy_sub = self.node.create_subscription(
             Joy, "joystick/joy", self.joy_callback_, qos_profile=1
         )
@@ -169,3 +173,16 @@ class Fsm:
             mj.buttons[JOY_BUTTON_STOP] = 1
 
         self.joy_callback_(mj)
+
+    def create_divergence(self, topic: str):
+        self.divergence = Divergence(self.node, topic)
+
+        def info_callback(div: float):
+            if math.isnan(div):
+                info = "div: failed"
+            else:
+                info = f"div: {div:.4}"
+
+            self.set_info(info)
+
+        self.divergence.set_callback(info_callback)
