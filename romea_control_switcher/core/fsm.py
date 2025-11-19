@@ -26,7 +26,7 @@ class Fsm:
     def __init__(self, node: rclpy.node.Node, robot: Robot):
         self.node = node
         self.robot = robot
-        self.uturn_manager = UturnManager(self.node)
+        self.uturn_manager = None
         self.states = {}
         self.initial_state_name = ""
         self.cur_state = None
@@ -125,7 +125,8 @@ class Fsm:
         else:
             cancel_button_state = msg.buttons[JOY_BUTTON_CANCEL]
             if cancel_button_state and not self.previous_cancel_button_state:
-                self.uturn_manager.unlock()
+                if self.uturn_manager:
+                    self.uturn_manager.unlock()
 
             self.previous_cancel_button_state = cancel_button_state
 
@@ -186,3 +187,6 @@ class Fsm:
             self.set_info(info)
 
         self.divergence.set_callback(info_callback)
+
+    def create_uturn_manager(self):
+        self.uturn_manager = UturnManager(self.node)

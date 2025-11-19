@@ -34,6 +34,7 @@ class Stopped(State):
 class Initialization(State):
     def on_entry(self):
         self.robot.implement_enabled = True
+        self.fsm.create_uturn_manager()
         self.fsm.uturn_manager.start_services()
 
     def update(self):
