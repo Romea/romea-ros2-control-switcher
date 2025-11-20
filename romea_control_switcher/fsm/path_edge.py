@@ -4,7 +4,7 @@ from romea_control_switcher.core import State, JOY_BUTTON_START, Fsm
 
 # path_steer_topic = "path_following/path_following/cmd_steer"
 # edge_steer_topic = "edge_following/following/cmd_steer"
-edge_diagnostic = 'edge_following/following'
+edge_diagnostic = 'edge_following'
 path_diagnostic = "path_matching"
 loc_diagnostic = "localisation/robot_to_world_localisation"
 edge_trajectory_topic = "edge_following/followed_trajectory"
@@ -90,13 +90,11 @@ class Idle(State):
 
     def update(self):
         matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
-        # edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
-        edge_valid = True
+        edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
 
-        if self.fsm.divergence.get() < div_threshold_low:
-            self.fsm.transit("edge")
-        elif not matching_valid and edge_valid:
-            self.fsm.transit("edge")
+        if edge_valid:
+            if not matching_valid or self.fsm.divergence.get() < div_threshold_low:
+                self.fsm.transit("edge")
         elif matching_valid:
             self.fsm.transit("path")
 
@@ -107,8 +105,7 @@ class Path(State):
 
     def update(self):
         matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
-        # edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
-        edge_valid = True
+        edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
 
         if edge_valid and self.fsm.divergence.get() < div_threshold_low:
             self.fsm.transit("edge")
@@ -122,8 +119,7 @@ class Edge(State):
 
     def update(self):
         matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
-        # edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
-        edge_valid = True
+        edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
 
         if not edge_valid:
             self.fsm.transit("idle")
