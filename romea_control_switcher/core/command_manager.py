@@ -1,6 +1,6 @@
-import rclpy
 import importlib
 from std_msgs.msg import Float64
+from rclpy.node import Node, Subscription
 
 from . import cmd_mux_client
 
@@ -31,13 +31,13 @@ class CommandManager:
     """The aim of this class is to listen several command topics published by various robot control
     programs and to select one of them to be published to the robot interface."""
 
-    def __init__(self, node: rclpy.node.Node):
+    def __init__(self, node: Node):
         self.node = node
-        self.external_speed = 0.0
 
         self.node.declare_parameter("cmd_output.message_type", "")
         self.node.declare_parameter("cmd_output.priority", 10)
         self.node.declare_parameter("use_external_linear_speed", False)
+        self.node.declare_parameter("external_linear_speed", 0.0)
 
         param = self.node.get_parameter("cmd_output.message_type")
         self.cmd_type_name = param.get_parameter_value().string_value
@@ -52,15 +52,8 @@ class CommandManager:
 
         param = self.node.get_parameter("use_external_linear_speed")
         self.use_external_speed = param.get_parameter_value().bool_value
-        if self.use_external_speed:
-            self.external_speed_sub = self.node.create_subscription(
-                Float64,
-                "~/external_linear_speed",
-                self._external_speed_callback,
-                qos_profile=1,
-            )
 
-        self.cmd_sub: rclpy.node.Subscription = None
+        self.cmd_sub: Subscription = None
         self.cmd_pub_topic = f"~/{TOPIC_NAMES[self.cmd_type_name]}"
         self.cmd_pub = self.node.create_publisher(self.CmdType, self.cmd_pub_topic, qos_profile=1)
         cmd_mux_client.subscribe(self.node, self.cmd_pub_topic, self.priority, CMD_MUX_TIMEOUT)
@@ -89,7 +82,8 @@ class CommandManager:
         of the robot or can be controlled by another topic.
         """
         if self.use_external_speed:
-            msg.speed = self.external_speed
+            external_speed_param = self.node.get_parameter("external_linear_speed")
+            msg.longitudinal_speed = external_speed_param.get_parameter_value().double_value
 
         self.cmd_pub.publish(msg)
 
@@ -99,11 +93,11 @@ class CommandManager:
         cmd = self.CmdType()
         self.cmd_pub.publish(cmd)
 
-    def _external_speed_callback(self, msg: Float64):
-        """Callback called by a ~external_linear_speed publisher
-        This callback is enabled only if ~use_external_linear_speed is true.
-        """
-        self.external_speed = msg.data
+    # def _external_speed_callback(self, msg: Float64):
+    #     """Callback called by a ~external_linear_speed publisher
+    #     This callback is enabled only if ~use_external_linear_speed is true.
+    #     """
+    #     self.external_speed = msg.data
 
     def cmd_mux_unsubscribe(self):
         """Release the subscription to cmd_mux

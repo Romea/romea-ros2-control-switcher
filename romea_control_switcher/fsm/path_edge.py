@@ -92,8 +92,7 @@ class Idle(State):
         matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
         edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
 
-        if edge_valid:
-            if not matching_valid or self.fsm.divergence.get() < div_threshold_low:
+        if edge_valid and (not matching_valid or self.fsm.divergence.get() < div_threshold_low):
                 self.fsm.transit("edge")
         elif matching_valid:
             self.fsm.transit("path")

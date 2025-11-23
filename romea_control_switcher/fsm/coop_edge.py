@@ -1,151 +1,197 @@
-import rospy
-from std_srvs.srv import SetBool
+from romea_control_switcher.core import State, JOY_BUTTON_START, Robot, Fsm
+from rclpy.time import Duration
 
-from romea_control_switcher.core import Robot, JOY_BUTTON_START, RobotServices, State, Divergence
+edge_diagnostic = "edge_following"
+path_diagnostic = "path_matching"
+loc_diagnostic = "localisation/robot_to_world_localisation"
+edge_trajectory_topic = "edge_following/followed_trajectory"
 
+uturn_enter_offset = 2.0  # meters
+uturn_exit_offset = -2.0  # meters
+raise_duration = Duration(seconds=5.0)
+lower_duration = Duration(seconds=5.0)
 
-path_steer_topic = "path_following/path_following/cmd_steer"
-edge_steer_topic = "edge_following/following/cmd_steer"
-path_diagnostic = 'path_following/path_matching'
-loc_diagnostic = 'localisation/robot_localisation'
-edge_diagnostic = 'edge_following/following'
-
-# div_threshold_low = rospy.get_param("~div_threshold_low", default=0.7)
-# div_threshold_high = rospy.get_param("~div_threshold_high", default=1.4)
 div_threshold_low = 0.3
 div_threshold_high = 0.6
-#edge_side = rospy.get_param("~edge_side", default="right")
-edge_side = 'right'
 
-robot = Robot()
-services = RobotServices(edge_enabled=True)
-divergence = Divergence("edge_following/following/followed_trajectory")
-uturn_service = rospy.ServiceProxy("/uturn_manager/lock", SetBool)
-uturn_service.wait_for_service()
-uturn_offset = 1.0  # meters
+work_speed = 1.0
 
-robot.implement_enabled = True
-robot.subscribe_traj_event('zone_enter', 'work', 2., lambda: robot.move_implement('down'))
-robot.subscribe_traj_event('zone_exit',  'work', 2., lambda: robot.move_implement('up'))
 
-def loc_and_matching_ok():
-  return robot.is_diagnostic_ok(path_diagnostic)
+def load(fsm: Fsm):
+    fsm.add_state("stopped", Stopped)
+    fsm.add_state("initialization", Initialization)
+    fsm.add_state("idle", Idle)
+    fsm.add_state("path", Path)
+    fsm.add_state("edge", Edge)
+    fsm.add_state("wait_uturn", WaitUturn)
+    fsm.add_state("uturn", Uturn)
+    fsm.add_state("wait_others", WaitOthers)
+    fsm.add_state("raise", Raise)
+    fsm.add_state("lower", Lower)
 
-def uturn_zone_entered():
-  annotation = robot.get_nearest_annotation('zone_enter', 'uturn')
-  return annotation and annotation.curvilinear_distance < uturn_offset
+    fsm.start("stopped")
+
+
+def uturn_zone_entered(robot: Robot):
+    annotation = robot.get_nearest_annotation("zone_enter", "uturn")
+    return annotation and annotation.curvilinear_distance < uturn_enter_offset
 
 
 class Stopped(State):
-  def __init__(self):
-    self.initialized = False
+    def on_init(self):
+        self.initialized = False
 
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(None)
-    self.fsm.send_stop_cmd()
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
 
-    # if not robot.is_diagnostic_ok(loc_diagnostic):
-    if not self.initialized:
-      self.initialized = True
-      self.fsm.transit('initialization')
+        if not self.initialized:
+            self.initialized = True
+            self.fsm.transit("initialization")
 
-  def update(self):
-    if self.fsm.is_button_pressed(JOY_BUTTON_START):
-      self.fsm.transit("idle")
+    def update(self):
+        if self.fsm.is_button_pressed(JOY_BUTTON_START):
+            self.fsm.transit("idle")
 
 
 class Initialization(State):
-  def on_entry(self):
-    services.call_edge_detection('start')
-    services.call_edge_following('follow_line', edge_side)
-    services.call_edge_following('start')
-    services.call_path_following('start')
-    self.fsm.transit("stopped")
+    def on_entry(self):
+        self.fsm.node.get_logger().info("initialize robot implement + platoon")
+        self.robot.implement_enabled = True
+        self.robot.set_platoon_activated(True)
 
-  def update(self):
-    if robot.is_diagnostic_ok(loc_diagnostic):
-      self.fsm.transit("stopped")
+        self.fsm.node.get_logger().info("create divergence client")
+        self.fsm.create_divergence(edge_trajectory_topic)
+
+        self.fsm.node.get_logger().info("create uturn client")
+        self.fsm.create_uturn_manager()
+        self.fsm.uturn_manager.start_services()
+
+    def update(self):
+        if self.robot.is_diagnostic_ok(loc_diagnostic):
+            self.fsm.transit("stopped")
 
 
 class Idle(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(None)
-    self.update()
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        # self.robot.set_platoon_activated(True)
+        self.robot.command.use_external_speed = True
+        self.update()
 
-  def update(self):
-    matching_valid = loc_and_matching_ok()
+    def update(self):
+        matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
+        edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
 
-    if uturn_zone_entered():
-      self.fsm.transit('wait_uturn')
-    elif divergence.get() < div_threshold_low:
-      self.fsm.transit('edge')
-    elif not matching_valid and robot.is_diagnostic_ok(edge_diagnostic):
-      self.fsm.transit('edge')
-    elif matching_valid:
-      self.fsm.transit("path")
+        if uturn_zone_entered(self.robot):
+            self.fsm.transit("wait_uturn")
+        elif edge_valid and matching_valid and self.fsm.divergence.get() < div_threshold_low:
+            self.fsm.transit("edge")
+        elif matching_valid:
+            self.fsm.transit("path")
 
 
 class Path(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(path_steer_topic)
+    def on_entry(self):
+        self.robot.command.subscribe("path_following")
 
-  def update(self):
-    if uturn_zone_entered():
-      self.fsm.transit('wait_uturn')
-    elif divergence.get() < div_threshold_low:
-      self.fsm.transit('edge')
-    elif not loc_and_matching_ok():
-      self.fsm.transit('idle')
+    def update(self):
+        matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
+        edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
+
+        if uturn_zone_entered(self.robot):
+            self.fsm.transit("raise")
+        elif edge_valid and matching_valid and self.fsm.divergence.get() < div_threshold_low:
+            self.fsm.transit("edge")
+        elif not matching_valid:
+            self.fsm.transit("idle")
 
 
 class Edge(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(edge_steer_topic)
+    def on_entry(self):
+        self.robot.command.subscribe("edge_following")
 
-  def update(self):
-    if uturn_zone_entered():
-      self.fsm.transit('wait_uturn')
-    elif not robot.is_diagnostic_ok(edge_diagnostic):
-      self.fsm.transit('idle')
-    elif loc_and_matching_ok() and divergence.get() > div_threshold_high:
-      self.fsm.transit('path')
+    def update(self):
+        matching_valid = self.robot.is_diagnostic_ok(path_diagnostic)
+        edge_valid = self.robot.is_diagnostic_ok(edge_diagnostic)
+
+        if uturn_zone_entered(self.robot):
+            self.fsm.transit("raise")
+        elif not edge_valid:
+            self.fsm.transit("idle")
+        elif matching_valid and self.fsm.divergence.get() > div_threshold_high:
+            self.fsm.transit("path")
 
 
 class WaitUturn(State):
-  def on_entry(self):
-    self.fsm.set_cmd_steer_sub(None)
-    self.fsm.send_stop_cmd()
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
+        self.robot.command.use_external_speed = False
+        self.fsm.uturn_manager.try_lock(self.lock_result)
 
-  def update(self):
-    res = uturn_service(True)
-    if res.success:
-      self.fsm.transit('uturn')
+    def on_exit(self):
+        self.fsm.uturn_manager.cancel_lock()
+
+    def lock_result(self, locked: bool):
+        self.robot.node.get_logger().info(f"uturn is locked?: {locked}")
+        if locked:
+            self.fsm.transit("uturn")
 
 
 class Uturn(State):
-  def on_entry(self):
-    self.external_speed_state = self.fsm.use_external_speed
-    self.fsm.use_external_speed = False
-    self.fsm.set_cmd_steer_sub(path_steer_topic)
+    def on_entry(self):
+        self.robot.command.subscribe("path_following")
 
-  def on_exit(self):
-    uturn_service(False)
-    self.fsm.use_external_speed = self.external_speed_state
+    def on_exit(self):
+        self.fsm.uturn_manager.unlock()
 
-  def update(self):
-    annotation = robot.get_nearest_annotation('zone_exit', 'uturn')
-    if annotation and annotation.curvilinear_distance < uturn_offset:
-      self.fsm.transit('idle')
+    def update(self):
+        # for a in self.robot.annotations:
+        #     self.robot.node.get_logger().info(f"{self.robot.annotations}")
+        annotation = self.robot.get_nearest_annotation("zone_exit", "uturn")
+        if annotation and annotation.curvilinear_distance < uturn_exit_offset:
+            self.fsm.transit("wait_others")
 
 
-def load(fsm):
-  fsm.add_state("stopped", Stopped())
-  fsm.add_state("initialization", Initialization())
-  fsm.add_state("idle", Idle())
-  fsm.add_state("path", Path())
-  fsm.add_state("edge", Edge())
-  fsm.add_state("wait_uturn", WaitUturn())
-  fsm.add_state("uturn", Uturn())
+class WaitOthers(State):
+    def on_entry(self):
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
+        self.fsm.uturn_manager.is_all_done(self.all_uturn_done_result)
+        # self.robot.set_platoon_activated(True)
+        self.robot.command.use_external_speed = True
 
-  divergence.enable_fsm_info(fsm)
-  fsm.start("stopped")
+    def on_exit(self):
+        self.fsm.uturn_manager.cancel_is_all_done()
+
+    def all_uturn_done_result(self, done: bool):
+        self.robot.node.get_logger().info("all uturn done result")
+        if done:
+            self.fsm.transit("lower")
+
+
+class Raise(State):
+    def on_entry(self):
+        self.start_time = self.robot.node.get_clock().now()
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
+        self.robot.move_implement("up")
+
+    def update(self):
+        cur_time = self.robot.node.get_clock().now()
+        if cur_time - self.start_time > raise_duration:
+            self.fsm.transit("wait_uturn")
+
+
+class Lower(State):
+    def on_entry(self):
+        self.start_time = self.robot.node.get_clock().now()
+        self.robot.command.subscribe(None)
+        self.robot.command.send_stop()
+        self.robot.move_implement("down")
+
+    def update(self):
+        cur_time = self.robot.node.get_clock().now()
+        if cur_time - self.start_time > lower_duration:
+            self.fsm.transit("idle")

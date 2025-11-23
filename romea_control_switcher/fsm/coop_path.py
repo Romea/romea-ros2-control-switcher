@@ -1,4 +1,4 @@
-from romea_control_switcher.core import State, JOY_BUTTON_START, Robot
+from romea_control_switcher.core import State, JOY_BUTTON_START, Robot, Fsm
 from rclpy.time import Duration
 
 path_diagnostic = "path_matching"
@@ -7,6 +7,20 @@ loc_diagnostic = "localisation/robot_to_world_localisation"
 uturn_offset = 2.0  # meters
 raise_duration = Duration(seconds=5.0)
 lower_duration = Duration(seconds=5.0)
+
+
+def load(fsm: Fsm):
+    fsm.add_state("stopped", Stopped)
+    fsm.add_state("initialization", Initialization)
+    fsm.add_state("idle", Idle)
+    fsm.add_state("path", Path)
+    fsm.add_state("wait_uturn", WaitUturn)
+    fsm.add_state("uturn", Uturn)
+    fsm.add_state("wait_others", WaitOthers)
+    fsm.add_state("raise", Raise)
+    fsm.add_state("lower", Lower)
+
+    fsm.start("stopped")
 
 
 def uturn_zone_entered(robot: Robot):
@@ -139,17 +153,3 @@ class Lower(State):
         cur_time = self.robot.node.get_clock().now()
         if cur_time - self.start_time > lower_duration:
             self.fsm.transit("idle")
-
-
-def load(fsm):
-    fsm.add_state("stopped", Stopped)
-    fsm.add_state("initialization", Initialization)
-    fsm.add_state("idle", Idle)
-    fsm.add_state("path", Path)
-    fsm.add_state("wait_uturn", WaitUturn)
-    fsm.add_state("uturn", Uturn)
-    fsm.add_state("wait_others", WaitOthers)
-    fsm.add_state("raise", Raise)
-    fsm.add_state("lower", Lower)
-
-    fsm.start("stopped")
