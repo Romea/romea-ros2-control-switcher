@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch import LaunchDescription, LaunchContext
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch_ros.actions import Node, SetUseSimTime
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, IfElseSubstitution, EqualsSubstitution
 from launch.conditions import LaunchConfigurationNotEquals
 
 
@@ -24,7 +24,23 @@ def generate_launch_description():
         DeclareLaunchArgument("mode"),
         DeclareLaunchArgument("config_file"),
         DeclareLaunchArgument("robot_namespace"),
+        DeclareLaunchArgument(
+            name="autostart",
+            description="override 'autostart' param (only if specified)",
+            choices=["false", "true", ""],
+            default_value="",
+        ),
         SetUseSimTime(True, condition=LaunchConfigurationNotEquals("mode", "live")),
+        OpaqueFunction(function=launch_switcher_node),
+    ]
+    return LaunchDescription(elements)
+
+
+def launch_switcher_node(context: LaunchContext, *args, **kwargs):
+    autostart_arg = LaunchConfiguration("autostart").perform(context)
+    autostart_override = {"autostart": bool(autostart_arg)} if autostart_arg else {}
+
+    return [
         Node(
             package="romea_control_switcher",
             executable="switcher",
@@ -34,8 +50,8 @@ def generate_launch_description():
             parameters=[
                 LaunchConfiguration("config_file"),
                 {"robot_name": LaunchConfiguration("robot_namespace")},
+                autostart_override,
             ],
             # ros_arguments=["--log-level", "debug"]
         ),
     ]
-    return LaunchDescription(elements)
