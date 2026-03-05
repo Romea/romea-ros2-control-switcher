@@ -202,7 +202,7 @@ class Robot:
         self.implement_pub.publish(msg)
 
     def is_implement_down(self):
-        return self.implement_state == "down"
+        return self.implement_last_state == "down"
 
     def is_diagnostic_ok(self, key: str) -> bool:
         """Return true if the diagnostic is in OK state
