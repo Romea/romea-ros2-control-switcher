@@ -4,10 +4,11 @@ from rclpy.time import Duration
 path_diagnostic = "path_matching"
 loc_diagnostic = "localisation/robot_to_world_localisation"
 
-work_exit_offset = 0.0
-work_enter_offset = -2.0 - 0.6
+work_exit_offset = -1.4
+work_enter_offset = -1.0
+annotation_test_length = 0.5
 raise_duration = Duration(seconds=4.0)
-lower_duration = Duration(seconds=4.0)
+lower_duration = Duration(seconds=3.0)
 
 
 def load(fsm: Fsm):
@@ -23,12 +24,18 @@ def load(fsm: Fsm):
 
 def work_zone_entered(robot: Robot):
     annotation = robot.get_nearest_annotation("zone_enter", "work")
-    return annotation and annotation.curvilinear_distance < work_enter_offset
+    if annotation:
+        dist = annotation.curvilinear_distance
+        return dist < work_enter_offset and dist > work_enter_offset - annotation_test_length
+    return False
 
 
 def work_zone_exited(robot: Robot):
     annotation = robot.get_nearest_annotation("zone_exit", "work")
-    return annotation and annotation.curvilinear_distance < work_exit_offset
+    if annotation:
+        dist = annotation.curvilinear_distance
+        return dist < work_exit_offset and dist > work_exit_offset - annotation_test_length
+    return False
 
 
 class Stopped(State):
