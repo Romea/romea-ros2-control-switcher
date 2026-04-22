@@ -4,11 +4,11 @@ from rclpy.time import Duration
 path_diagnostic = "path_matching"
 loc_diagnostic = "localisation/robot_to_world_localisation"
 
-work_exit_offset = -1.4
-work_enter_offset = -1.0
+work_exit_offset = 1.35
+work_enter_offset = -1.35
 annotation_test_length = 0.5
 raise_duration = Duration(seconds=4.0)
-lower_duration = Duration(seconds=3.0)
+lower_duration = Duration(seconds=4.0)
 
 
 def load(fsm: Fsm):
