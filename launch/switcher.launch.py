@@ -15,22 +15,24 @@
 from launch import LaunchDescription, LaunchContext
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch_ros.actions import Node, SetUseSimTime
-from launch.substitutions import LaunchConfiguration
-from launch.conditions import LaunchConfigurationNotEquals
+from launch.substitutions import LaunchConfiguration, EqualsSubstitution
+from launch.conditions import IfCondition
 
 
 def generate_launch_description():
     elements = [
         DeclareLaunchArgument("mode"),
         DeclareLaunchArgument("config_file"),
-        DeclareLaunchArgument("robot_namespace"),
+        DeclareLaunchArgument("robot_namespace", default_value="robot"),
         DeclareLaunchArgument(
             name="autostart",
             description="override 'autostart' param (only if specified)",
             choices=["false", "true", ""],
             default_value="",
         ),
-        SetUseSimTime(True, condition=LaunchConfigurationNotEquals("mode", "live")),
+        SetUseSimTime(
+            True, condition=IfCondition(EqualsSubstitution(LaunchConfiguration("mode"), "live"))
+        ),
         OpaqueFunction(function=launch_switcher_node),
     ]
     return LaunchDescription(elements)
