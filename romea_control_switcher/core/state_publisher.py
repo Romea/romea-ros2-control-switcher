@@ -2,6 +2,8 @@ from rclpy.node import Node
 from visualization_msgs.msg import Marker
 from std_msgs.msg import String
 
+from ..util.ros import get_param
+
 
 class StatePublisher:
     def __init__(self, node: Node, robot_prefix: str):
@@ -9,17 +11,11 @@ class StatePublisher:
         self._state = ""
         self._info = ""
 
-        self.node.declare_parameter("enable_marker", False)
-        self.node.declare_parameter("marker_frame", "base_link")
-
-        def param_value(name):
-            return self.node.get_parameter(name).get_parameter_value()
-
-        self.marker_enabled = param_value("enable_marker").bool_value
+        self.marker_enabled = get_param(self.node, "enable_marker", False).bool_value
         self.state_pub = self.node.create_publisher(String, "~/state", qos_profile=1)
 
         if self.marker_enabled:
-            frame = param_value("marker_frame").string_value
+            frame = get_param(self.node, "marker_frame", "base_link").string_value
             frame = robot_prefix + frame
             self.marker_pub = self.node.create_publisher(Marker, "~/marker", qos_profile=1)
 

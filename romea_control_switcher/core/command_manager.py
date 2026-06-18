@@ -3,6 +3,7 @@ from std_msgs.msg import Float64
 from rclpy.node import Node, Subscription
 
 from . import cmd_mux_client
+from ..util.ros import get_param
 
 CMD_MUX_TIMEOUT = 0.3
 
@@ -34,24 +35,17 @@ class CommandManager:
     def __init__(self, node: Node):
         self.node = node
 
-        self.node.declare_parameter("cmd_output.message_type", "")
-        self.node.declare_parameter("cmd_output.priority", 10)
-        self.node.declare_parameter("use_external_linear_speed", False)
-        self.node.declare_parameter("external_linear_speed", 0.0)
-
-        param = self.node.get_parameter("cmd_output.message_type")
-        self.cmd_type_name = param.get_parameter_value().string_value
+        self.cmd_type_name = get_param(self.node, "cmd_output.message_type").string_value
         if not self.cmd_type_name:
             self.node.get_logger().error("command_manager: missing param cmd_output.message_type")
             raise RuntimeError("missing ROS param cmd_output.message_type")
 
         self.CmdType = get_cmd_type(self.cmd_type_name)
 
-        param = self.node.get_parameter("cmd_output.priority")
-        self.priority = param.get_parameter_value().integer_value
+        self.priority = get_param(self.node, "cmd_output.priority", 10).integer_value
 
-        param = self.node.get_parameter("use_external_linear_speed")
-        self.use_external_speed = param.get_parameter_value().bool_value
+        param = get_param(self.node, "use_external_linear_speed", False)
+        self.use_external_speed = param.bool_value
 
         self.cmd_sub: Subscription = None
         self.cmd_pub_topic = f"~/{TOPIC_NAMES[self.cmd_type_name]}"

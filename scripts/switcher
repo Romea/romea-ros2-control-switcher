@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from romea_control_switcher.core import Fsm, Robot
+from romea_control_switcher.util.ros import get_param
 import importlib
 from rclpy.node import Node
 import rclpy
@@ -11,22 +12,23 @@ class Switcher:
     def __init__(self, name):
         self.interrupted = False
         self.executor = rclpy.get_global_executor()
-        self.node = Node(name)
-
-        self.node.declare_parameter("statechart", "path")
-        self.node.declare_parameter("autostart", False)
+        self.node = Node(
+            name,
+            allow_undeclared_parameters=True,
+            automatically_declare_parameters_from_overrides=True,
+        )
 
         self.robot = Robot(self.node)
         self.fsm = Fsm(self.node, self.robot)
 
         signal.signal(signal.SIGINT, self._on_interrupt)
 
-        statechart_name = self.node.get_parameter("statechart").get_parameter_value().string_value
+        statechart_name = get_param(self.node, "statechart", "path").string_value
         self.node.get_logger().info(f"loading statechart: {statechart_name}")
         chart = importlib.import_module("romea_control_switcher.fsm." + statechart_name)
         chart.load(self.fsm)
 
-        autostart = self.node.get_parameter("autostart").get_parameter_value().bool_value
+        autostart = get_param(self.node, "autostart", False).bool_value
         if autostart:
             self.fsm.send_command("start")
 

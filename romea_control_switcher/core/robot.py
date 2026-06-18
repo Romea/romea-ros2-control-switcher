@@ -1,9 +1,8 @@
 import math
-import rclpy
-from rclpy.time import Duration
+from rclpy.node import Node
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import Point
-from rclpy.qos import Duration
+from rclpy.duration import Duration
 import tf2_ros
 import tf_transformations as tfs
 from tf2_geometry_msgs import PointStamped
@@ -15,29 +14,28 @@ from romea_implement_msgs.msg import Command as ImplementCommand
 
 from .diagnostic_listener import DiagnosticListener
 from .command_manager import CommandManager
+from ..util.ros import get_param
 
 
 class Robot:
-    def __init__(self, node: rclpy.node.Node):
+    def __init__(self, node: Node):
         self.node = node
 
-        self.node.declare_parameter("update_rate", 10.0)
-        self.node.declare_parameter("path_frame_id", "map")
-        self.node.declare_parameter("implement_frame_id", "rear_implement_link")
-        self.node.declare_parameter("implement_point", [1.7, 0.0, 0.0])
-        self.node.declare_parameter("enable_implement", False)
-        self.node.declare_parameter("robot_name", "")
-        self.node.declare_parameter("implement_inverted", False)
+        # self.node.declare_parameter("update_rate", 10.0)
+        # self.node.declare_parameter("path_frame_id", "map")
+        # self.node.declare_parameter("implement_frame_id", "rear_implement_link")
+        # self.node.declare_parameter("implement_point", [1.7, 0.0, 0.0])
+        # self.node.declare_parameter("enable_implement", False)
+        # self.node.declare_parameter("robot_name", "")
+        # self.node.declare_parameter("implement_inverted", False)
 
-        def param_value(name):
-            return self.node.get_parameter(name).get_parameter_value()
-
-        self.update_rate = param_value("update_rate").double_value
-        self.path_frame_id = param_value("path_frame_id").string_value
-        self.impl_frame_id = param_value("implement_frame_id").string_value
-        impl_xyz = param_value("implement_point").double_array_value
-        self.implement_enabled = param_value("enable_implement").bool_value
-        self.robot_name = param_value("robot_name").string_value
+        self.update_rate = get_param(self.node, "update_rate", 10.0)
+        self.path_frame_id = get_param(self.node, "path_frame_id", "map").string_value
+        self.impl_frame_id = str(get_param(self.node, "implement_frame_id", "rear_implement_link"))
+        impl_xyz = get_param(self.node, "implement_point", [1.7, 0.0, 0.0]).double_array_value
+        self.implement_enabled = get_param(self.node, "enable_implement", False).bool_value
+        self.robot_name = get_param(self.node, "robot_name", "").string_value
+        self.implement_inverted = get_param(self.node, "implement_inverted", False).bool_value
 
         self.robot_prefix = self.robot_name
         if len(self.robot_prefix) > 0:
@@ -56,7 +54,6 @@ class Robot:
 
         self.impl_distance_from_area = math.nan
         self.implement_last_state = ""
-        self.implement_inverted = param_value("implement_inverted").bool_value
 
         self.annotations_sub = self.node.create_subscription(
             PathAnnotations, "path_matching/annotations", self.annotations_cb, qos_profile=1

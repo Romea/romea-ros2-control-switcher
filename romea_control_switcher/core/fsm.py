@@ -1,7 +1,8 @@
 import math
 import queue
-import rclpy
-from typing import Type
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from typing import Mapping, Type
 
 from std_msgs.msg import String
 from sensor_msgs.msg import Joy
@@ -11,6 +12,8 @@ from .state_publisher import StatePublisher
 from .robot import Robot
 from .uturn_manager import UturnManager
 from .divergence import Divergence
+
+import sys
 
 # external joy
 # JOY_BUTTON_START = 2
@@ -23,7 +26,7 @@ JOY_BUTTON_CANCEL = 3
 
 
 class Fsm:
-    def __init__(self, node: rclpy.node.Node, robot: Robot):
+    def __init__(self, node: Node, robot: Robot):
         self.node = node
         self.robot = robot
         self.uturn_manager = None
@@ -32,6 +35,12 @@ class Fsm:
         self.cur_state = None
         self.cur_state_name = ""
         self.divergence = None
+
+        # self.options = self.node.get_parameters_by_prefix("statechart_options")
+        # print(f"{self.options = }", file=sys.stderr)
+
+        params = self.node.get_parameters_by_prefix("statechart_options")
+        self.options = {k: v.value for k, v in params.items()}
 
         self.joy_sub = self.node.create_subscription(
             Joy, "joystick/joy", self.joy_callback_, qos_profile=1
