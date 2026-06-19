@@ -21,15 +21,7 @@ class Robot:
     def __init__(self, node: Node):
         self.node = node
 
-        # self.node.declare_parameter("update_rate", 10.0)
-        # self.node.declare_parameter("path_frame_id", "map")
-        # self.node.declare_parameter("implement_frame_id", "rear_implement_link")
-        # self.node.declare_parameter("implement_point", [1.7, 0.0, 0.0])
-        # self.node.declare_parameter("enable_implement", False)
-        # self.node.declare_parameter("robot_name", "")
-        # self.node.declare_parameter("implement_inverted", False)
-
-        self.update_rate = get_param(self.node, "update_rate", 10.0)
+        self.update_rate = get_param(self.node, "update_rate", 10.0).double_value
         self.path_frame_id = get_param(self.node, "path_frame_id", "map").string_value
         self.impl_frame_id = str(get_param(self.node, "implement_frame_id", "rear_implement_link"))
         impl_xyz = get_param(self.node, "implement_point", [1.7, 0.0, 0.0]).double_array_value

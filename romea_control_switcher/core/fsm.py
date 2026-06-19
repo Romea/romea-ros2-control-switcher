@@ -182,6 +182,7 @@ class Fsm:
         elif cmd == "stop":
             mj.buttons[JOY_BUTTON_STOP] = 1
 
+        self.node.get_logger().info(f"fsm: send command: {cmd}")
         self.joy_callback_(mj)
 
     def create_divergence(self, topic: str):

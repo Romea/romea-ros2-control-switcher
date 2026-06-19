@@ -30,6 +30,7 @@ class Switcher:
 
         autostart = get_param(self.node, "autostart", False).bool_value
         if autostart:
+            self.node.get_logger().info("autostart is enabled")
             self.fsm.send_command("start")
 
     def _on_interrupt(self, signum, stack_frame):
