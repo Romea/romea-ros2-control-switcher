@@ -9,7 +9,7 @@ def load(fsm: Fsm):
     fsm.node.get_logger().info(f"{fsm.options = }")
 
     fsm.add_state("stopped", Stopped)
-    fsm.add_state("initialization", Initialization)
+    fsm.add_state("error", Error)
     fsm.add_state("idle", Idle)
     fsm.add_state("path", Path)
     fsm.add_state("raise", Raise)
@@ -20,7 +20,6 @@ def load(fsm: Fsm):
 
 def init_options(fsm: Fsm):
     """Configure a default value to each option if it is not defined in the YAML config file"""
-    fsm.options.setdefault("loc_diagnostic", "localisation/kalman")
     fsm.options.setdefault("path_diagnostic", "path_matching")
     fsm.options.setdefault("work_exit_offset", 1.85)
     fsm.options.setdefault("work_enter_offset", -1.85)
@@ -51,30 +50,23 @@ def work_zone_exited(robot: Robot, fsm: Fsm):
     return False
 
 
-class Stopped(State):
-    def on_init(self):
-        self.initialized = False
+# this state do nothing
+class Error(State):
+    pass
 
+
+class Stopped(State):
     def on_entry(self):
         self.robot.command.subscribe(None)
         self.robot.command.send_stop()
 
-        if not self.initialized:
-            self.initialized = True
-            self.fsm.transit("initialization")
+        if not self.robot.implement_enabled:
+            self.fsm.node.get_logger().error("the implement must be enabled")
+            self.fsm.transit("error")
 
     def update(self):
         if self.fsm.is_button_pressed(JOY_BUTTON_START):
             self.fsm.transit("idle")
-
-
-class Initialization(State):
-    def on_entry(self):
-        self.robot.implement_enabled = True
-
-    def update(self):
-        if self.robot.is_diagnostic_ok(self.fsm.options["loc_diagnostic"]):
-            self.fsm.transit("stopped")
 
 
 class Idle(State):
@@ -107,12 +99,14 @@ class Path(State):
 
 
 class Raise(State):
+    def on_init(self):
+        self.raise_duration = Duration(seconds=self.fsm.options["raise_duration"])
+
     def on_entry(self):
         self.start_time = self.robot.node.get_clock().now()
         self.robot.command.subscribe(None)
         self.robot.command.send_stop()
         self.robot.move_implement("up")
-        self.raise_duration = Duration(seconds=self.fsm.options["raise_duration"])
 
     def update(self):
         cur_time = self.robot.node.get_clock().now()
@@ -121,12 +115,14 @@ class Raise(State):
 
 
 class Lower(State):
+    def on_init(self):
+        self.lower_duration = Duration(seconds=self.fsm.options["lower_duration"])
+
     def on_entry(self):
         self.start_time = self.robot.node.get_clock().now()
         self.robot.command.subscribe(None)
         self.robot.command.send_stop()
         self.robot.move_implement("down")
-        self.lower_duration = Duration(seconds=self.fsm.options["lower_duration"])
 
     def update(self):
         cur_time = self.robot.node.get_clock().now()
