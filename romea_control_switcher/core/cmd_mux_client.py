@@ -1,10 +1,12 @@
 import rclpy
+from rclpy.node import Node
 from romea_cmd_mux_msgs.srv import Subscribe, Unsubscribe
 
-SERVICE_TIMEOUT = 5.0
+SERVICE_TIMEOUT = 7.0
+SERVICE_CALL_TIMEOUT = 3.0
 
 
-def resolve_topic_name(node: rclpy.node.Node, topic: str) -> str:
+def resolve_topic_name(node: Node, topic: str) -> str:
     """Get absolute path of the topic"""
     if topic.startswith("/"):
         return topic
@@ -13,10 +15,13 @@ def resolve_topic_name(node: rclpy.node.Node, topic: str) -> str:
     return f"{node.get_namespace()}/{topic}"
 
 
-def subscribe(node: rclpy.node.Node, topic: str, priority: int, timeout: float) -> bool:
+def subscribe(node: Node, topic: str, priority: int, timeout: float) -> bool:
     client = node.create_client(Subscribe, "base/cmd_mux/subscribe")
-    node.get_logger().debug("waiting for cmd_mux subscription service...")
-    client.wait_for_service(SERVICE_TIMEOUT)
+    node.get_logger().info("waiting for cmd_mux subscription service...")
+    service_ready = client.wait_for_service(SERVICE_TIMEOUT)
+    if not service_ready:
+        node.get_logger().error("cmd_mux service not available (timeout)")
+        return False
 
     request = Subscribe.Request()
     request.topic = resolve_topic_name(node, topic)
@@ -26,8 +31,13 @@ def subscribe(node: rclpy.node.Node, topic: str, priority: int, timeout: float) 
     node.get_logger().debug("call cmd_mux subscription service")
     node.get_logger().debug(f"request: {request}")
     future = client.call_async(request)
-    rclpy.spin_until_future_complete(node, future)
+    rclpy.spin_until_future_complete(node, future, timeout_sec=SERVICE_CALL_TIMEOUT)
     result = future.result()
+
+    if result is None:
+        node.get_logger().error("cmd_mux service call timeout")
+        return False
+
     node.get_logger().debug(f"result: {result}")
 
     if result.result == result.ACCEPTED:
@@ -45,10 +55,13 @@ def subscribe(node: rclpy.node.Node, topic: str, priority: int, timeout: float) 
     return False
 
 
-def unsubscribe(node: rclpy.node.Node, topic: str):
+def unsubscribe(node: Node, topic: str):
     client = node.create_client(Unsubscribe, "base/cmd_mux/unsubscribe")
-    node.get_logger().debug("waiting for cmd_mux unsubscription service...")
-    client.wait_for_service(SERVICE_TIMEOUT)
+    node.get_logger().info("waiting for cmd_mux unsubscription service...")
+    service_ready = client.wait_for_service(SERVICE_TIMEOUT)
+    if not service_ready:
+        node.get_logger().error("cmd_mux service not available (timeout)")
+        return False
 
     request = Unsubscribe.Request()
     request.topic = resolve_topic_name(node, topic)
@@ -58,6 +71,11 @@ def unsubscribe(node: rclpy.node.Node, topic: str):
     future = client.call_async(request)
     rclpy.spin_until_future_complete(node, future)
     result = future.result()
+
+    if result is None:
+        node.get_logger().error("cmd_mux service call timeout")
+        return False
+
     node.get_logger().debug(f"result: {result}")
 
     if result.result == result.ACCEPTED:
