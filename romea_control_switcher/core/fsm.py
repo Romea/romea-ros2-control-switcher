@@ -198,5 +198,6 @@ class Fsm:
 
         self.divergence.set_callback(info_callback)
 
-    def create_uturn_manager(self):
+    def load_uturn_manager(self):
         self.uturn_manager = UturnManager(self.node)
+        self.uturn_manager.start_services()

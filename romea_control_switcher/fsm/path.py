@@ -7,6 +7,15 @@ loc_diagnostic = "localisation/robot_to_world_localisation"
 # services = RobotServices()
 
 
+def load(fsm: Fsm):
+    fsm.add_state("stopped", Stopped)
+    fsm.add_state("initialization", Initialization)
+    fsm.add_state("idle", Idle)
+    fsm.add_state("path", Path)
+
+    fsm.start("stopped")
+
+
 class Stopped(State):
     def on_init(self):
         self.initialized = False
@@ -59,12 +68,3 @@ class Path(State):
     def update(self):
         if not self.robot.is_diagnostic_ok(path_diagnostic):
             self.fsm.transit("idle")
-
-
-def load(fsm: Fsm):
-    fsm.add_state("stopped", Stopped)
-    fsm.add_state("initialization", Initialization)
-    fsm.add_state("idle", Idle)
-    fsm.add_state("path", Path)
-
-    fsm.start("stopped")
